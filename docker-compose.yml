@@ -15,18 +15,19 @@ services:
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
+  server:
+    command: ["serve"]
+    build:
+      context: ./server
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NOTI_DATABASE_URL: postgres://noti:noti@postgres:5432/noti?sslmode=disable
+      NOTI_SAT_SECRET: ${NOTI_SAT_SECRET:?NOTI_SAT_SECRET is required}
+      NOTI_HTTP_ADDR: :8080
     ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      - "8080:8080"
 
 volumes:
   postgres_data:
-  redis_data:

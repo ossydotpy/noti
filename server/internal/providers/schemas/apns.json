@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["team_id", "key_id", "bundle_id"],
+  "properties": {
+    "team_id": {"type": "string", "pattern": "^[A-Za-z0-9]{10}$"},
+    "key_id": {"type": "string", "pattern": "^[A-Za-z0-9]{10}$"},
+    "bundle_id": {"type": "string", "minLength": 1},
+    "use_sandbox": {"type": "boolean"}
+  }
+}
