@@ -2,7 +2,7 @@
 
 Headless notification service — push, SMS, and in-app — as one Go binary plus Postgres. Projects, API keys, providers, templates, and topics are managed through the API and the `noti` CLI (`noti.yaml`).
 
-Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). TypeScript SDKs: [`@noti/sdk`](./packages/sdk-ts/README.md) (server), [`@noti/client`](./packages/client-web/README.md) (browser/in-app). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), also served live at `GET /openapi.json`.
+Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). TypeScript SDKs: [`@noti/sdk`](./packages/sdk-ts/README.md) (server), [`@noti/client`](./packages/client-web/README.md) (browser/in-app), [`noti-sdk`](./sdk-python/README.md) (Python server). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), also served live at `GET /openapi.json`.
 
 ## Quickstart
 
