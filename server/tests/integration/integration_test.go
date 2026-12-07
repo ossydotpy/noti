@@ -15,6 +15,7 @@
 // subscriber explicit null timezone locale or is_active returns 422 field errors
 // subscriber missing or empty external_id returns 422 fields.external_id
 // subscriber GET from another project returns 404
+// cross-project child row referencing another project's parent is rejected by composite FK
 // subscriber list cursor pagination returns two pages with no overlap and null next_cursor at the end
 // subscriber list filters are case-insensitive exact matches on external_id email and phone_number
 // subscriber list excludes archived subscribers and archived GET returns 404
@@ -47,6 +48,7 @@
 // idempotency replay returns a byte-identical body with no new notification or job
 // idempotency same key with a different body returns 409 idempotency_key_conflict
 // idempotency expired key reuse creates a fresh notification
+// same idempotency key in two projects creates independent notifications and replays only within its own project
 // topics send creates one pending notification per active recipient with jobs enqueued
 // topics send with an unknown slug returns 404
 // topics send with zero recipients returns 202 with empty notification_ids and replays byte-identically
@@ -89,6 +91,7 @@
 // unread-count returns exact count and decreases after mark-read
 // mark-read sets read_at and seen_at idempotently preserving first timestamps
 // mark-read of another subscriber item or archived item returns 404
+// same external_id in two projects: SAT feeds disjoint, cross-project mark-read and topic subscribe return 404
 // subscriber topics list returns only active subscribed topics with is_subscribed true
 // topic subscribe new returns 201 with count incremented and repeat returns 200 already subscribed detail with count unchanged
 // topic unsubscribe returns 200 with count decremented and re-subscribe reactivates with count incremented
@@ -426,6 +429,39 @@ func TestIntegration(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/"+sub1ID, otherKey, nil, nil)
 		if status != http.StatusNotFound {
 			t.Fatalf("cross-project GET subscriber: got status %d, want 404 (%s)", status, body)
+		}
+	})
+
+	t.Run("cross-project child rows are rejected by composite foreign keys", func(t *testing.T) {
+		projectAID, keyA := seedProjectKey(t, queries, "FK Alpha", "fk-alpha")
+		projectBID, keyB := seedProjectKey(t, queries, "FK Beta", "fk-beta")
+		subAID := createSubscriberViaAPI(t, client, server.URL, keyA, `{"external_id":"fk-user"}`)
+		subBID := createSubscriberViaAPI(t, client, server.URL, keyB, `{"external_id":"fk-user"}`)
+		subAUUID := mustParseTestUUID(t, subAID)
+		subBUUID := mustParseTestUUID(t, subBID)
+		topicBID := insertTopicRow(t, pool, projectBID, "fk-news", "FK News", pgtype.Text{}, true)
+		insertTemplate(t, pool, projectBID, "55555555-5555-5555-5555-555555555555", "fk-welcome", "*", `{}`)
+		notificationBID := insertNotificationRow(t, pool, projectBID, subBID)
+		expectFKViolation := func(label string, sql string, args ...any) {
+			t.Helper()
+			if _, err := pool.Exec(context.Background(), sql, args...); err == nil {
+				t.Fatalf("%s: cross-project insert succeeded, want foreign key violation", label)
+			} else if !strings.Contains(err.Error(), "foreign key") {
+				t.Fatalf("%s: got error %v, want foreign key violation", label, err)
+			}
+		}
+		expectFKViolation("device for subscriber of another project",
+			"INSERT INTO devices (project_id, subscriber_id, push_token, platform) VALUES ($1, $2, 'fk-cross-token', 'ios')", projectAID, subBUUID)
+		expectFKViolation("topic subscription for topic of another project",
+			"INSERT INTO topic_subscriptions (project_id, topic_id, subscriber_id) VALUES ($1, $2, $3)", projectAID, topicBID, subAUUID)
+		expectFKViolation("notification with template of another project",
+			"INSERT INTO notifications (project_id, subscriber_id, channels, template_id) VALUES ($1, $2, '[\"push\"]'::jsonb, '55555555-5555-5555-5555-555555555555')", projectAID, subAUUID)
+		expectFKViolation("delivery for notification of another project",
+			"INSERT INTO deliveries (project_id, notification_id, subscriber_id, channel) VALUES ($1, $2, $3, 'in_app')", projectAID, mustParseTestUUID(t, notificationBID), subAUUID)
+		expectFKViolation("refresh token for subscriber of another project",
+			"INSERT INTO subscriber_refresh_tokens (project_id, subscriber_id, token_hash, expires_at) VALUES ($1, $2, 'fk-cross-hash', now() + interval '1 day')", projectAID, subBUUID)
+		if _, err := pool.Exec(context.Background(), "INSERT INTO devices (project_id, subscriber_id, push_token, platform) VALUES ($1, $2, 'fk-valid-token', 'ios')", projectAID, subAUUID); err != nil {
+			t.Fatalf("same-project device insert: got error %v, want success", err)
 		}
 	})
 
@@ -955,6 +991,47 @@ func TestIntegration(t *testing.T) {
 		secondID := stringField(t, decodeObject(t, secondBody), "id")
 		if secondID == firstID {
 			t.Fatalf("idempotency expire reuse returned original notification %s", firstID)
+		}
+	})
+
+	t.Run("same idempotency key in two projects is independent", func(t *testing.T) {
+		projectAID, keyA := seedProjectKey(t, queries, "Idem Alpha", "idem-alpha")
+		projectBID, keyB := seedProjectKey(t, queries, "Idem Beta", "idem-beta")
+		createSubscriberViaAPI(t, client, server.URL, keyA, `{"external_id":"idem-twin-user"}`)
+		createSubscriberViaAPI(t, client, server.URL, keyB, `{"external_id":"idem-twin-user"}`)
+		payload := []byte(`{"subscriber_external_id":"idem-twin-user","channels":["in_app"],"content":{"title":"Twin","body":"Same key"}}`)
+		headers := map[string]string{"Idempotency-Key": "idem-cross-project-1"}
+		status, _, firstBody := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keyA, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("twin idempotency first send in alpha: got status %d (%s)", status, firstBody)
+		}
+		firstID := stringField(t, decodeObject(t, firstBody), "id")
+		if stringField(t, decodeObject(t, firstBody), "project_id") != projectAID.String() {
+			t.Fatalf("twin idempotency alpha notification project mismatch: %s", firstBody)
+		}
+		status, _, secondBody := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keyB, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("twin idempotency first send in beta: got status %d (%s)", status, secondBody)
+		}
+		secondID := stringField(t, decodeObject(t, secondBody), "id")
+		if secondID == firstID {
+			t.Fatalf("same idempotency key across projects replayed notification %s from alpha in beta", firstID)
+		}
+		if stringField(t, decodeObject(t, secondBody), "project_id") != projectBID.String() {
+			t.Fatalf("twin idempotency beta notification project mismatch: %s", secondBody)
+		}
+		if got := countNotifications(t, pool, projectAID); got != 1 {
+			t.Fatalf("alpha notifications: got %d, want 1", got)
+		}
+		if got := countNotifications(t, pool, projectBID); got != 1 {
+			t.Fatalf("beta notifications: got %d, want 1", got)
+		}
+		status, _, replayBody := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keyA, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("twin idempotency replay in alpha: got status %d (%s)", status, replayBody)
+		}
+		if replayID := stringField(t, decodeObject(t, replayBody), "id"); replayID != firstID {
+			t.Fatalf("twin idempotency replay in alpha: got notification %s, want %s", replayID, firstID)
 		}
 	})
 
@@ -1919,6 +1996,41 @@ func TestIntegration(t *testing.T) {
 		}
 		archivedID, _ := insertInAppRow(t, pool, keys.projectID, readUserID, "archived-item", time.Now().UTC().Add(-5*time.Minute), pgtype.Timestamptz{}, pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}, pgtype.Timestamptz{})
 		status, header, body = doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+archivedID+"/read", readUserSAT, nil, nil)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
+	})
+
+	t.Run("same external_id in two projects has disjoint SAT feeds and cross-project actions return 404", func(t *testing.T) {
+		projectAID, keyA := seedProjectKey(t, queries, "SAT Alpha", "sat-alpha")
+		projectBID, keyB := seedProjectKey(t, queries, "SAT Beta", "sat-beta")
+		subAID := createSubscriberViaAPI(t, client, server.URL, keyA, `{"external_id":"twin-user"}`)
+		subBID := createSubscriberViaAPI(t, client, server.URL, keyB, `{"external_id":"twin-user"}`)
+		itemAID, _ := insertInAppRow(t, pool, projectAID, subAID, "alpha-item", time.Now().UTC().Add(-10*time.Minute), pgtype.Timestamptz{}, pgtype.Timestamptz{}, pgtype.Timestamptz{})
+		itemBID, _ := insertInAppRow(t, pool, projectBID, subBID, "beta-item", time.Now().UTC().Add(-9*time.Minute), pgtype.Timestamptz{}, pgtype.Timestamptz{}, pgtype.Timestamptz{})
+		satA := mintSATFor(t, client, server.URL, keyA, "twin-user")
+		satB := mintSATFor(t, client, server.URL, keyB, "twin-user")
+		assertFeedContainsOnly := func(label string, sat string, wantID string, wantTitle string) {
+			t.Helper()
+			status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", sat, nil, nil)
+			if status != http.StatusOK {
+				t.Fatalf("%s feed: got status %d (%s)", label, status, body)
+			}
+			data, ok := decodeObject(t, body)["data"].([]any)
+			if !ok || len(data) != 1 {
+				t.Fatalf("%s feed: got data %v, want exactly one row (%s)", label, decodeObject(t, body)["data"], body)
+			}
+			entry := decodeObjectValue(t, data[0])
+			if stringField(t, entry, "id") != wantID || stringField(t, entry, "title") != wantTitle {
+				t.Fatalf("%s feed row: got id %v title %v, want %s/%s", label, entry["id"], entry["title"], wantID, wantTitle)
+			}
+		}
+		assertFeedContainsOnly("alpha SAT", satA, itemAID, "alpha-item")
+		assertFeedContainsOnly("beta SAT", satB, itemBID, "beta-item")
+		status, header, body := doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+itemBID+"/read", satA, nil, nil)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
+		status, header, body = doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+itemAID+"/read", satB, nil, nil)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
+		insertTopicRow(t, pool, projectBID, "beta-only-topic", "Beta Only", pgtype.Text{}, true)
+		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/beta-only-topic/subscribe", satA, []byte(`{}`), nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
