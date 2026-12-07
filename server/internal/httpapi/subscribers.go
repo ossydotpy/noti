@@ -184,9 +184,9 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/subscribers",
 		Summary:     "Create or update a subscriber",
 	}, func(ctx context.Context, input *upsertSubscriberInput) (*upsertSubscriberOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		body := input.Body
 		fields := map[string]string{}
@@ -258,9 +258,9 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/subscribers",
 		Summary:     "List subscribers",
 	}, func(ctx context.Context, input *listSubscribersInput) (*listSubscribersOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		fields := map[string]string{}
 		limit := 50
@@ -333,9 +333,9 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/subscribers/{id}",
 		Summary:     "Get a subscriber with devices",
 	}, func(ctx context.Context, input *getSubscriberInput) (*getSubscriberOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		subscriberID, valid := parseUUID(input.ID)
 		if !valid {

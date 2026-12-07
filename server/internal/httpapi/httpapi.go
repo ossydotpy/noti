@@ -77,6 +77,26 @@ func UserAgentFromContext(ctx context.Context) string {
 	return value
 }
 
+func projectIDOrProblem(ctx context.Context) (pgtype.UUID, error) {
+	projectID, ok := ProjectIDFromContext(ctx)
+	if !ok {
+		return pgtype.UUID{}, newProblem(http.StatusInternalServerError, "project context missing")
+	}
+	return projectID, nil
+}
+
+func subscriberOrProblem(ctx context.Context) (pgtype.UUID, store.Subscriber, error) {
+	projectID, err := projectIDOrProblem(ctx)
+	if err != nil {
+		return pgtype.UUID{}, store.Subscriber{}, err
+	}
+	subscriber, ok := SubscriberFromContext(ctx)
+	if !ok {
+		return pgtype.UUID{}, store.Subscriber{}, newProblem(http.StatusInternalServerError, "subscriber context missing")
+	}
+	return projectID, subscriber, nil
+}
+
 func requestMetadataMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithValue(r.Context(), clientIPContextKey, ratelimit.ClientIP(r))
@@ -120,7 +140,7 @@ func feedRateLimitMiddleware(limiter *ratelimit.Limiter) func(http.Handler) http
 	}
 }
 
-func satBearerToken(header string) (string, bool) {
+func parseBearerToken(header string) (string, bool) {
 	scheme, token, found := strings.Cut(header, " ")
 	if !found || !strings.EqualFold(scheme, "Bearer") {
 		return "", false
@@ -134,7 +154,7 @@ func satBearerToken(header string) (string, bool) {
 func satMiddleware(service *inapp.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token, ok := satBearerToken(r.Header.Get("Authorization"))
+			token, ok := parseBearerToken(r.Header.Get("Authorization"))
 			if !ok {
 				writeCodedProblem(w, http.StatusUnauthorized, "invalid_token", "missing or malformed Authorization header")
 				return
@@ -253,11 +273,8 @@ func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(ht
 }
 
 func bearerToken(header string) (string, bool) {
-	scheme, token, found := strings.Cut(header, " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") {
-		return "", false
-	}
-	if token == "" || strings.Contains(token, " ") || !strings.HasPrefix(token, apikey.Prefix) {
+	token, ok := parseBearerToken(header)
+	if !ok || !strings.HasPrefix(token, apikey.Prefix) {
 		return "", false
 	}
 	return token, true

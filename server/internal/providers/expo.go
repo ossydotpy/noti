@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -93,7 +94,7 @@ func mapExpoError(upstreamCode, upstreamMessage string) Result {
 	}
 	mapping, known := expoErrorMappings[upstreamCode]
 	if !known {
-		mapping = expoErrorMapping{code: lowerCode(upstreamCode)}
+		mapping = expoErrorMapping{code: strings.ToLower(upstreamCode)}
 	}
 	message := upstreamMessage
 	if message == "" {

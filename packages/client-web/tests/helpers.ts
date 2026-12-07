@@ -4,12 +4,8 @@ import { MemoryTokenStorage } from '../src/index.js'
 import type { StoredTokens, TokenStorage } from '../src/index.js'
 
 export const baseUrl = 'https://api.example.test'
-export const oldAccessToken = 'ns_sat_old_access_token_value'
-export const oldRefreshToken = 'ns_srt_old_refresh_token_value'
-export const newAccessToken = 'ns_sat_new_access_token_value'
-export const newRefreshToken = 'ns_srt_new_refresh_token_value'
-export const oldPair: StoredTokens = { accessToken: oldAccessToken, refreshToken: oldRefreshToken }
-export const newPair: StoredTokens = { accessToken: newAccessToken, refreshToken: newRefreshToken }
+export const oldPair: StoredTokens = { accessToken: 'ns_sat_old_access_token_value', refreshToken: 'ns_srt_old_refresh_token_value' }
+export const newPair: StoredTokens = { accessToken: 'ns_sat_new_access_token_value', refreshToken: 'ns_srt_new_refresh_token_value' }
 
 export interface RecordedCall {
   url: string

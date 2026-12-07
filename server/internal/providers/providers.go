@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -125,8 +124,4 @@ func cloneMessage(msg Message) Message {
 
 func isEmptyConfig(cfg json.RawMessage) bool {
 	return len(bytes.TrimSpace(cfg)) == 0
-}
-
-func lowerCode(code string) string {
-	return strings.ToLower(code)
 }

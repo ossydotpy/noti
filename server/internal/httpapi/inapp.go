@@ -205,6 +205,18 @@ func decodeFeedCursor(cursor string) (feedCursor, bool) {
 	return parsed, true
 }
 
+func parseFeedCursor(raw string, fields map[string]string) (feedCursor, bool) {
+	if raw == "" {
+		return feedCursor{}, false
+	}
+	parsed, valid := decodeFeedCursor(raw)
+	if !valid {
+		fields["cursor"] = "cursor is invalid"
+		return feedCursor{}, false
+	}
+	return parsed, true
+}
+
 func parseListLimit(raw string, fields map[string]string) int {
 	limit := 50
 	if raw == "" {
@@ -288,9 +300,9 @@ func registerInAppSessionHandlers(api huma.API, deps RouterDeps, service *inapp.
 		Path:        "/api/v1/in-app/sessions",
 		Summary:     "Mint a subscriber access and refresh token pair",
 	}, func(ctx context.Context, input *createSessionInput) (*createSessionOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		subscriber, err := sessionSubscriber(ctx, deps, projectID, input.Body.SubscriberExternalID)
 		if err != nil {
@@ -319,9 +331,9 @@ func registerInAppSessionHandlers(api huma.API, deps RouterDeps, service *inapp.
 		Path:        "/api/v1/in-app/sessions/revoke",
 		Summary:     "Revoke all refresh tokens for a subscriber",
 	}, func(ctx context.Context, input *revokeSessionInput) (*revokeSessionOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		subscriber, err := sessionSubscriber(ctx, deps, projectID, input.Body.SubscriberExternalID)
 		if err != nil {
@@ -374,27 +386,13 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app",
 		Summary:     "List the subscriber in-app feed",
 	}, func(ctx context.Context, input *listInAppFeedInput) (*listInAppFeedOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		fields := map[string]string{}
 		limit := parseListLimit(input.Limit, fields)
-		var cursor feedCursor
-		hasCursor := false
-		if input.Cursor != "" {
-			parsed, valid := decodeFeedCursor(input.Cursor)
-			if !valid {
-				fields["cursor"] = "cursor is invalid"
-			} else {
-				cursor = parsed
-				hasCursor = true
-			}
-		}
+		cursor, hasCursor := parseFeedCursor(input.Cursor, fields)
 		hasRead := false
 		var readValue pgtype.Bool
 		switch input.Read {
@@ -448,13 +446,9 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app/unread-count",
 		Summary:     "Count unread in-app notifications",
 	}, func(ctx context.Context, input *unreadCountInput) (*unreadCountOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		count, err := deps.Queries.CountUnreadInApp(ctx, store.CountUnreadInAppParams{
 			ProjectID:    projectID,
@@ -473,13 +467,9 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app/{id}/read",
 		Summary:     "Mark an in-app notification as read",
 	}, func(ctx context.Context, input *markInAppReadInput) (*markInAppReadOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		itemID, valid := parseUUID(input.ID)
 		if !valid {
@@ -515,27 +505,13 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app/topics",
 		Summary:     "List topics the subscriber is subscribed to",
 	}, func(ctx context.Context, input *listSubscriberTopicsInput) (*listSubscriberTopicsOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		fields := map[string]string{}
 		limit := parseListLimit(input.Limit, fields)
-		var cursor feedCursor
-		hasCursor := false
-		if input.Cursor != "" {
-			parsed, valid := decodeFeedCursor(input.Cursor)
-			if !valid {
-				fields["cursor"] = "cursor is invalid"
-			} else {
-				cursor = parsed
-				hasCursor = true
-			}
-		}
+		cursor, hasCursor := parseFeedCursor(input.Cursor, fields)
 		if len(fields) > 0 {
 			return nil, newValidationProblem(fields)
 		}
@@ -573,13 +549,9 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app/topics/{slug}/subscribe",
 		Summary:     "Subscribe the subscriber to a topic",
 	}, func(ctx context.Context, input *subscribeTopicInput) (*subscribeTopicOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		source := "api"
 		var metadata []byte
@@ -669,13 +641,9 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/in-app/topics/{slug}/unsubscribe",
 		Summary:     "Unsubscribe the subscriber from a topic",
 	}, func(ctx context.Context, input *unsubscribeTopicInput) (*unsubscribeTopicOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
-		}
-		subscriber, ok := SubscriberFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		projectID, subscriber, err := subscriberOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		topic, err := deps.Queries.GetActiveTopicBySlug(ctx, store.GetActiveTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {

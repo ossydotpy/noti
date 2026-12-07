@@ -352,6 +352,6 @@ func mapAPNsError(reason string, statusCode int) Result {
 	if statusCode >= 500 {
 		return failedResult("provider-server-error", "provider-server-error", true, false)
 	}
-	code := lowerCode(reason)
+	code := strings.ToLower(reason)
 	return failedResult(code, code, false, false)
 }

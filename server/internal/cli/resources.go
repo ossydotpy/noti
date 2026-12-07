@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,20 +24,6 @@ import (
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
-
-var resourceProjectSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-
-var resourceTopicSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-
-var resourceEnvVarPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
-var resourceProviderSecretKeys = map[string][]string{
-	"expo":    {"access_token"},
-	"fcm":     {"private_key"},
-	"apns":    {"auth_key"},
-	"arkesel": {"api_key"},
-	"hubtel":  {"client_id", "client_secret"},
-}
 
 func openResourceStore(ctx context.Context) (*store.Queries, func(), error) {
 	databaseURL, err := config.DatabaseURL()
@@ -111,21 +96,7 @@ func writeResourceJSON(out io.Writer, value any) error {
 }
 
 func slugifyTopicName(name string) (string, error) {
-	lowered := strings.ToLower(name)
-	var builder strings.Builder
-	for _, char := range lowered {
-		if (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') {
-			builder.WriteRune(char)
-			continue
-		}
-		if builder.Len() > 0 {
-			current := builder.String()
-			if !strings.HasSuffix(current, "-") {
-				builder.WriteRune('-')
-			}
-		}
-	}
-	slug := strings.Trim(builder.String(), "-")
+	slug := slugify(name)
 	if slug == "" {
 		return "", fmt.Errorf("cannot derive slug from name %q", name)
 	}
@@ -133,12 +104,7 @@ func slugifyTopicName(name string) (string, error) {
 }
 
 func sortedResourceProviderTypes() []string {
-	types := make([]string, 0, len(resourceProviderSecretKeys))
-	for providerType := range resourceProviderSecretKeys {
-		types = append(types, providerType)
-	}
-	sort.Strings(types)
-	return types
+	return sortedKeys(requiredSecretsByType)
 }
 
 func canonicalResourceJSON(raw []byte) (string, error) {
@@ -173,11 +139,7 @@ func formatResourceSecretRefs(refs map[string]string) string {
 	if len(refs) == 0 {
 		return "-"
 	}
-	keys := make([]string, 0, len(refs))
-	for key := range refs {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := sortedKeys(refs)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, key+"="+refs[key])
@@ -288,7 +250,7 @@ func newProjectListCmd() *cobra.Command {
 }
 
 func runProjectCreate(cmd *cobra.Command, slug string, name string) error {
-	if !resourceProjectSlugPattern.MatchString(slug) {
+	if !projectSlugPattern.MatchString(slug) {
 		return fmt.Errorf("invalid project slug %q", slug)
 	}
 	if name == "" {
@@ -605,7 +567,7 @@ func newProviderTestCmd() *cobra.Command {
 func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string, name string, priority int32, configJSON string, secrets []string) error {
 	registry := providers.Bundled()
 	implementation, knownType := registry.Get(providerType)
-	acceptedSecrets, knownSecrets := resourceProviderSecretKeys[providerType]
+	acceptedSecrets, knownSecrets := requiredSecretsByType[providerType]
 	if !knownType || !knownSecrets {
 		return fmt.Errorf("unknown provider type %q (valid types: %s)", providerType, strings.Join(sortedResourceProviderTypes(), ", "))
 	}
@@ -638,7 +600,7 @@ func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string,
 		if !found {
 			return fmt.Errorf("--secret key %q is not accepted for provider type %q (accepted: %s)", logicalName, providerType, strings.Join(accepted, ", "))
 		}
-		if !resourceEnvVarPattern.MatchString(envVarName) {
+		if !envRefPattern.MatchString(envVarName) {
 			return fmt.Errorf("invalid secret env var name %q in --secret %q", envVarName, secret)
 		}
 		if os.Getenv(envVarName) == "" {
@@ -1086,7 +1048,7 @@ func runTopicCreate(cmd *cobra.Command, projectSlug string, name string, slug st
 	}
 	topicSlug := slug
 	if topicSlug != "" {
-		if !resourceTopicSlugPattern.MatchString(topicSlug) {
+		if !topicSlugPattern.MatchString(topicSlug) {
 			return fmt.Errorf("invalid topic slug %q", topicSlug)
 		}
 	} else {
