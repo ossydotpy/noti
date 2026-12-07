@@ -1,0 +1,339 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/riverqueue/river"
+
+	"github.com/ossydotpy/noti/server/internal/apikey"
+	"github.com/ossydotpy/noti/server/internal/inapp"
+	"github.com/ossydotpy/noti/server/internal/providers"
+	"github.com/ossydotpy/noti/server/internal/ratelimit"
+	"github.com/ossydotpy/noti/server/internal/store"
+)
+
+type RateLimits struct {
+	MintPerMin    int
+	RefreshPerMin int
+	FeedPerMin    int
+	SendPerMin    int
+}
+
+type RouterDeps struct {
+	Pool        *pgxpool.Pool
+	Queries     *store.Queries
+	RiverClient *river.Client[pgx.Tx]
+	Registry    *providers.Registry
+	SATSecret   string
+	RateLimits  RateLimits
+}
+
+type contextKey string
+
+const (
+	projectIDContextKey  contextKey = "project_id"
+	apiKeyIDContextKey   contextKey = "api_key_id"
+	subscriberContextKey contextKey = "subscriber"
+	clientIPContextKey   contextKey = "client_ip"
+	userAgentContextKey  contextKey = "user_agent"
+)
+
+func ProjectIDFromContext(ctx context.Context) (pgtype.UUID, bool) {
+	value, ok := ctx.Value(projectIDContextKey).(pgtype.UUID)
+	return value, ok
+}
+
+func APIKeyIDFromContext(ctx context.Context) (pgtype.UUID, bool) {
+	value, ok := ctx.Value(apiKeyIDContextKey).(pgtype.UUID)
+	return value, ok
+}
+
+func SubscriberFromContext(ctx context.Context) (store.Subscriber, bool) {
+	value, ok := ctx.Value(subscriberContextKey).(store.Subscriber)
+	return value, ok
+}
+
+func ClientIPFromContext(ctx context.Context) string {
+	value, _ := ctx.Value(clientIPContextKey).(string)
+	return value
+}
+
+func UserAgentFromContext(ctx context.Context) string {
+	value, _ := ctx.Value(userAgentContextKey).(string)
+	return value
+}
+
+func requestMetadataMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), clientIPContextKey, ratelimit.ClientIP(r))
+		ctx = context.WithValue(ctx, userAgentContextKey, r.UserAgent())
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func writeRateLimited(w http.ResponseWriter, retryAfterSeconds int) {
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
+	writeCodedProblem(w, http.StatusTooManyRequests, "too_many_requests", "too many requests")
+}
+
+func pathRateLimitMiddleware(allow func(string) (bool, int), method string, path string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != method || r.URL.Path != path {
+				next.ServeHTTP(w, r)
+				return
+			}
+			allowed, retryAfter := allow(ratelimit.ClientIP(r))
+			if !allowed {
+				writeRateLimited(w, retryAfter)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func feedRateLimitMiddleware(limiter *ratelimit.Limiter) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			allowed, retryAfter := limiter.Feed.Allow(ratelimit.ClientIP(r))
+			if !allowed {
+				writeRateLimited(w, retryAfter)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func satBearerToken(header string) (string, bool) {
+	scheme, token, found := strings.Cut(header, " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	if token == "" || strings.Contains(token, " ") {
+		return "", false
+	}
+	return token, true
+}
+
+func satMiddleware(service *inapp.Service) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, ok := satBearerToken(r.Header.Get("Authorization"))
+			if !ok {
+				writeCodedProblem(w, http.StatusUnauthorized, "invalid_token", "missing or malformed Authorization header")
+				return
+			}
+			_, subscriber, err := service.VerifySAT(r.Context(), token)
+			if errors.Is(err, inapp.ErrTokenExpired) {
+				writeCodedProblem(w, http.StatusUnauthorized, "token_expired", "token expired")
+				return
+			}
+			if err != nil {
+				writeCodedProblem(w, http.StatusUnauthorized, "invalid_token", "invalid token")
+				return
+			}
+			ctx := context.WithValue(r.Context(), projectIDContextKey, subscriber.ProjectID)
+			ctx = context.WithValue(ctx, subscriberContextKey, subscriber)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func normalizedRateLimits(limits RateLimits) RateLimits {
+	if limits.MintPerMin <= 0 {
+		limits.MintPerMin = 10
+	}
+	if limits.RefreshPerMin <= 0 {
+		limits.RefreshPerMin = 30
+	}
+	if limits.FeedPerMin <= 0 {
+		limits.FeedPerMin = 100
+	}
+	if limits.SendPerMin <= 0 {
+		limits.SendPerMin = 600
+	}
+	return limits
+}
+
+func sendRateLimitMiddleware(bucket *ratelimit.Bucket) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isSendPath(r.Method, r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			projectID, projectOK := ProjectIDFromContext(r.Context())
+			apiKeyID, apiKeyOK := APIKeyIDFromContext(r.Context())
+			if !projectOK || !apiKeyOK {
+				next.ServeHTTP(w, r)
+				return
+			}
+			allowed, retryAfter := bucket.Allow(projectID.String() + ":" + apiKeyID.String())
+			if !allowed {
+				writeRateLimited(w, retryAfter)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+type apiKeyTouchTracker struct {
+	mu        sync.Mutex
+	lastTouch map[string]time.Time
+}
+
+func newAPIKeyTouchTracker() *apiKeyTouchTracker {
+	return &apiKeyTouchTracker{lastTouch: map[string]time.Time{}}
+}
+
+func (t *apiKeyTouchTracker) shouldTouch(keyHash string, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if last, ok := t.lastTouch[keyHash]; ok && now.Sub(last) < time.Minute {
+		return false
+	}
+	t.lastTouch[keyHash] = now
+	return true
+}
+
+func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, ok := bearerToken(r.Header.Get("Authorization"))
+			if !ok {
+				writeProblem(w, http.StatusUnauthorized, "missing or malformed Authorization header")
+				return
+			}
+			row, err := queries.GetAPIKeyByHash(r.Context(), apikey.Hash(token))
+			if errors.Is(err, pgx.ErrNoRows) {
+				writeProblem(w, http.StatusUnauthorized, "invalid API key")
+				return
+			}
+			if err != nil {
+				writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
+				return
+			}
+			now := time.Now().UTC()
+			if row.RevokedAt.Valid {
+				writeProblem(w, http.StatusUnauthorized, "API key revoked")
+				return
+			}
+			if row.ExpiresAt.Valid && !row.ExpiresAt.Time.After(now) {
+				writeProblem(w, http.StatusUnauthorized, "API key expired")
+				return
+			}
+			if touch.shouldTouch(row.KeyHash, now) {
+				_ = queries.TouchAPIKeyLastUsed(r.Context(), store.TouchAPIKeyLastUsedParams{
+					ID: row.ID,
+					At: pgtype.Timestamptz{Time: now, Valid: true},
+				})
+			}
+			ctx := context.WithValue(r.Context(), projectIDContextKey, row.ProjectID)
+			ctx = context.WithValue(ctx, apiKeyIDContextKey, row.ID)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func bearerToken(header string) (string, bool) {
+	scheme, token, found := strings.Cut(header, " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	if token == "" || strings.Contains(token, " ") || !strings.HasPrefix(token, apikey.Prefix) {
+		return "", false
+	}
+	return token, true
+}
+
+func NewRouter(deps RouterDeps) http.Handler {
+	pool := deps.Pool
+	queries := deps.Queries
+	limits := normalizedRateLimits(deps.RateLimits)
+	limiter := ratelimit.NewLimiter(limits.MintPerMin, limits.RefreshPerMin, limits.FeedPerMin)
+	sendBucket := ratelimit.NewBucket(limits.SendPerMin)
+	tokenService := inapp.NewService(queries, deps.SATSecret)
+	installProblemError()
+	router := chi.NewRouter()
+	router.NotFound(problemNotFound)
+	router.MethodNotAllowed(problemMethodNotAllowed)
+	router.Use(requestMetadataMiddleware)
+	router.Use(pathRateLimitMiddleware(limiter.Refresh.Allow, http.MethodPost, "/api/v1/in-app/sessions/refresh"))
+
+	router.Group(func(r chi.Router) {
+		r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		})
+		r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			if err := pool.Ping(ctx); err != nil {
+				writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		})
+	})
+
+	var protected chi.Router
+	touch := newAPIKeyTouchTracker()
+	router.Group(func(r chi.Router) {
+		r.Use(apiKeyMiddleware(queries, touch))
+		r.Use(pathRateLimitMiddleware(limiter.Mint.Allow, http.MethodPost, "/api/v1/in-app/sessions"))
+		r.Use(idempotencyMiddleware(queries))
+		r.Use(sendRateLimitMiddleware(sendBucket))
+		protected = r
+	})
+
+	var satGroup chi.Router
+	router.Group(func(r chi.Router) {
+		r.Use(satMiddleware(tokenService))
+		r.Use(feedRateLimitMiddleware(limiter))
+		satGroup = r
+	})
+
+	baseConfig := huma.DefaultConfig("noti", "1.0.0")
+	baseConfig.CreateHooks = nil
+	baseConfig.Transformers = nil
+	protectedConfig := baseConfig
+	protectedConfig.OpenAPIPath = ""
+	protectedConfig.DocsPath = ""
+	protectedConfig.SchemasPath = ""
+	satConfig := baseConfig
+	satConfig.OpenAPIPath = ""
+	satConfig.DocsPath = ""
+	satConfig.SchemasPath = ""
+	publicConfig := baseConfig
+	publicAPI := humachi.New(router, publicConfig)
+	api := humachi.New(protected, protectedConfig)
+	satAPI := humachi.New(satGroup, satConfig)
+	registerSubscriberHandlers(api, deps)
+	registerDeviceHandlers(api, deps)
+	registerNotificationHandlers(api, deps)
+	registerInAppSessionHandlers(api, deps, tokenService)
+	registerRefreshSessionHandler(publicAPI, deps, tokenService)
+	registerInAppHandlers(satAPI, deps)
+
+	return router
+}

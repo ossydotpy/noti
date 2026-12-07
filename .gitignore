@@ -7,11 +7,6 @@ venv/
 db.sqlite3
 *.log
 
-# Django
-backend/.env
-backend/staticfiles/
-backend/media/
-
 # Node
 node_modules/
 dist/
@@ -22,6 +17,8 @@ dist/
 
 # Env
 .env
+.env.*
+!.env.example
 .env.local
 .env.*.local
 
@@ -31,3 +28,5 @@ dist/
 .DS_Store
 
 .pytest_cache/
+
+server/noti
