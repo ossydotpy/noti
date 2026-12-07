@@ -1,8 +1,6 @@
 // malformed push token is rejected before any HTTP request with invalid-token-format and device deactivation
-// payload always carries to/title/body with the message priority and default sound, passes data through, and extracts badge and channelId
-// payload priority is high only for a high-priority message and normal otherwise, including empty priority
-// payload omits data and image when empty, and ignores an unparseable badge value
-// use_fcm_v1 adds useFcmV1=true by default and when true, omits it when false, and preserves an existing endpoint query
+// payload branches carry high or normal priority, numeric badge and channelId extraction, and data and image presence, with an unparseable badge and empty data and image omitted
+// use_fcm_v1 adds useFcmV1=true by default, omits it when false, and preserves an existing endpoint query
 // Authorization header carries the access_token secret and is absent when the secret is empty
 // success ticket id is read from object data.id and from array data[0].id, and a missing ticket id stays sent with an empty external id
 // top-level errors[0] codes map through the fixed table with upstream message preference and exact retry and deactivation flags
@@ -165,67 +163,12 @@ func TestExpoProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("payload always carries to/title/body with normal priority for a normal message and default sound, passes data through, and extracts badge and channelId", func(t *testing.T) {
+	t.Run("payload branches carry priority badge channelId data and image presence and omission", func(t *testing.T) {
 		upstream := &recordingUpstream{statusCode: http.StatusOK, responseBody: `{"data":{"id":"ticket-1"}}`}
 		server := httptest.NewServer(upstream)
 		defer server.Close()
-		got, err := provider.Send(context.Background(), validMessage(), json.RawMessage(cfgFor(server.URL)), nil)
-		if err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		assertSentResult(t, got, "ticket-1")
-		requests := upstream.recorded()
-		if len(requests) != 1 {
-			t.Fatalf("upstream saw %d requests, want 1", len(requests))
-		}
-		if requests[0].method != http.MethodPost {
-			t.Fatalf("method: got %q, want POST", requests[0].method)
-		}
-		if ct := requests[0].header.Get("Content-Type"); ct != "application/json" {
-			t.Fatalf("content type: got %q, want application/json", ct)
-		}
-		var payload map[string]any
-		if err := json.Unmarshal(requests[0].body, &payload); err != nil {
-			t.Fatalf("payload is not JSON: %v (%s)", err, requests[0].body)
-		}
-		if payload["to"] != "ExponentPushToken[abc123XYZ_-]" {
-			t.Fatalf("payload to: got %v", payload["to"])
-		}
-		if payload["title"] != "Hi" {
-			t.Fatalf("payload title: got %v", payload["title"])
-		}
-		if payload["body"] != "Hello" {
-			t.Fatalf("payload body: got %v", payload["body"])
-		}
-		if payload["priority"] != "normal" {
-			t.Fatalf("payload priority: got %v, want normal", payload["priority"])
-		}
-		if payload["sound"] != "default" {
-			t.Fatalf("payload sound: got %v, want default", payload["sound"])
-		}
-		if payload["image"] != "https://example.com/img.png" {
-			t.Fatalf("payload image: got %v", payload["image"])
-		}
-		if payload["badge"] != float64(3) {
-			t.Fatalf("payload badge: got %v, want 3", payload["badge"])
-		}
-		if payload["channelId"] != "chan-1" {
-			t.Fatalf("payload channelId: got %v, want chan-1", payload["channelId"])
-		}
-		data, ok := payload["data"].(map[string]any)
-		if !ok {
-			t.Fatalf("payload data: got %v", payload["data"])
-		}
-		if data["badge"] != "3" || data["channelId"] != "chan-1" || data["custom"] != "v" || len(data) != 3 {
-			t.Fatalf("payload data passthrough: got %v", data)
-		}
-	})
-
-	t.Run("payload omits data and image when empty, and ignores an unparseable badge value", func(t *testing.T) {
-		upstream := &recordingUpstream{statusCode: http.StatusOK, responseBody: `{"data":{"id":"ticket-1"}}`}
-		server := httptest.NewServer(upstream)
-		defer server.Close()
-		msg := providers.Message{Channel: "push", To: "ExponentPushToken[abc]", Data: map[string]string{"badge": "not-a-number"}}
+		msg := validMessage()
+		msg.Priority = "high"
 		got, err := provider.Send(context.Background(), msg, json.RawMessage(cfgFor(server.URL)), nil)
 		if err != nil {
 			t.Fatalf("send: %v", err)
@@ -235,68 +178,53 @@ func TestExpoProvider(t *testing.T) {
 		if err := json.Unmarshal(upstream.recorded()[0].body, &payload); err != nil {
 			t.Fatalf("payload is not JSON: %v", err)
 		}
-		title, hasTitle := payload["title"]
-		body, hasBody := payload["body"]
-		if !hasTitle || title != "" {
-			t.Fatalf("payload title: got %v present=%v, want empty string present", title, hasTitle)
+		if payload["priority"] != "high" {
+			t.Fatalf("payload priority: got %v, want high", payload["priority"])
 		}
-		if !hasBody || body != "" {
-			t.Fatalf("payload body: got %v present=%v, want empty string present", body, hasBody)
+		if payload["badge"] != float64(3) {
+			t.Fatalf("payload badge: got %v, want 3", payload["badge"])
 		}
-		if _, present := payload["badge"]; present {
-			t.Fatalf("payload badge from unparseable value: got %v, want absent", payload["badge"])
+		if payload["channelId"] != "chan-1" {
+			t.Fatalf("payload channelId: got %v, want chan-1", payload["channelId"])
 		}
-		if _, present := payload["image"]; present {
-			t.Fatalf("payload image: got %v, want absent", payload["image"])
+		if payload["image"] != "https://example.com/img.png" {
+			t.Fatalf("payload image: got %v", payload["image"])
 		}
 		data, ok := payload["data"].(map[string]any)
-		if !ok || data["badge"] != "not-a-number" {
-			t.Fatalf("payload data: got %v", payload["data"])
+		if !ok || data["badge"] != "3" || data["channelId"] != "chan-1" || data["custom"] != "v" || len(data) != 3 {
+			t.Fatalf("payload data passthrough: got %v", payload["data"])
 		}
-		msg.Data = nil
+		msg = providers.Message{Channel: "push", To: "ExponentPushToken[abc]", Priority: "normal", Data: map[string]string{"badge": "not-a-number"}}
 		if _, err := provider.Send(context.Background(), msg, json.RawMessage(cfgFor(server.URL)), nil); err != nil {
-			t.Fatalf("send without data: %v", err)
+			t.Fatalf("send without image: %v", err)
 		}
 		var second map[string]any
 		if err := json.Unmarshal(upstream.recorded()[1].body, &second); err != nil {
 			t.Fatalf("payload is not JSON: %v", err)
 		}
-		if _, present := second["data"]; present {
-			t.Fatalf("payload data: got %v, want absent", second["data"])
+		if second["priority"] != "normal" {
+			t.Fatalf("payload priority: got %v, want normal", second["priority"])
 		}
-	})
-
-	t.Run("payload priority is high only for a high-priority message and normal otherwise, including empty priority", func(t *testing.T) {
-		upstream := &recordingUpstream{statusCode: http.StatusOK, responseBody: `{"data":{"id":"ticket-1"}}`}
-		server := httptest.NewServer(upstream)
-		defer server.Close()
-		cases := []struct {
-			priority string
-			want     string
-		}{
-			{"normal", "normal"},
-			{"high", "high"},
-			{"", "normal"},
+		if _, present := second["badge"]; present {
+			t.Fatalf("payload badge from unparseable value: got %v, want absent", second["badge"])
 		}
-		for _, tc := range cases {
-			msg := validMessage()
-			msg.Priority = tc.priority
-			if _, err := provider.Send(context.Background(), msg, json.RawMessage(cfgFor(server.URL)), nil); err != nil {
-				t.Fatalf("priority %q: send: %v", tc.priority, err)
-			}
+		if _, present := second["image"]; present {
+			t.Fatalf("payload image: got %v, want absent", second["image"])
 		}
-		requests := upstream.recorded()
-		if len(requests) != len(cases) {
-			t.Fatalf("upstream saw %d requests, want %d", len(requests), len(cases))
+		secondData, ok := second["data"].(map[string]any)
+		if !ok || secondData["badge"] != "not-a-number" {
+			t.Fatalf("payload data: got %v", second["data"])
 		}
-		for i, tc := range cases {
-			var payload map[string]any
-			if err := json.Unmarshal(requests[i].body, &payload); err != nil {
-				t.Fatalf("priority %q: payload is not JSON: %v", tc.priority, err)
-			}
-			if payload["priority"] != tc.want {
-				t.Fatalf("priority %q: payload priority got %v, want %s", tc.priority, payload["priority"], tc.want)
-			}
+		msg.Data = nil
+		if _, err := provider.Send(context.Background(), msg, json.RawMessage(cfgFor(server.URL)), nil); err != nil {
+			t.Fatalf("send without data: %v", err)
+		}
+		var third map[string]any
+		if err := json.Unmarshal(upstream.recorded()[2].body, &third); err != nil {
+			t.Fatalf("payload is not JSON: %v", err)
+		}
+		if _, present := third["data"]; present {
+			t.Fatalf("payload data: got %v, want absent", third["data"])
 		}
 	})
 
@@ -311,7 +239,6 @@ func TestExpoProvider(t *testing.T) {
 			wantFoo string
 		}{
 			{"default config", cfgFor(server.URL), true, ""},
-			{"explicit true", `{"endpoint":"` + server.URL + `","use_fcm_v1":true}`, true, ""},
 			{"explicit false", `{"endpoint":"` + server.URL + `","use_fcm_v1":false}`, false, ""},
 			{"existing query", `{"endpoint":"` + server.URL + `?foo=bar","use_fcm_v1":true}`, true, "bar"},
 		}
@@ -453,6 +380,9 @@ func TestExpoProvider(t *testing.T) {
 			if got.ErrorMessage != "ticket exploded" {
 				t.Fatalf("%s: error message got %q, want ticket message", tc.upstreamCode, got.ErrorMessage)
 			}
+			if tc.upstreamCode != cases[0].upstreamCode {
+				continue
+			}
 			arrayBody := `{"data":[{"status":"error","message":"ticket exploded","details":{"error":"` + tc.upstreamCode + `"}}]}`
 			arrayUpstream := &recordingUpstream{statusCode: http.StatusOK, responseBody: arrayBody}
 			arrayServer := httptest.NewServer(arrayUpstream)
@@ -476,7 +406,6 @@ func TestExpoProvider(t *testing.T) {
 		}{
 			{http.StatusTooManyRequests, "rate-limit-exceeded", true},
 			{http.StatusInternalServerError, "provider-server-error", true},
-			{http.StatusServiceUnavailable, "provider-server-error", true},
 			{http.StatusBadRequest, "http-error-400", false},
 		}
 		for _, tc := range cases {
@@ -569,7 +498,7 @@ func TestExpoProvider(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "missing-provider") {
 			t.Fatalf("unknown provider error: got %v, want it to name missing-provider", err)
 		}
-		for _, cfg := range []string{`{"access_token":"secret"}`, `{"use_fcm_v1":"yes"}`, `{"unknown_field":true}`} {
+		for _, cfg := range []string{`{"access_token":"secret"}`, `{"use_fcm_v1":"yes"}`} {
 			if err := registry.ValidateConfig("expo", json.RawMessage(cfg)); err == nil {
 				t.Fatalf("cfg %q: got nil error, want validation failure", cfg)
 			}

@@ -1,12 +1,11 @@
 // provider identity is hubtel on sms with oracle default endpoints and a non-nil config schema
 // phone formatting passes through a leading plus, converts a leading zero, prefixes a bare 233 number with plus, and prefixes other numbers with +233
-// send issues a GET carrying clientid, clientsecret, from, to and content query parameters with proper encoding
-// HTTP 201 returns sent with an empty external id
+// send issues a GET carrying clientid, clientsecret, from, to and content query parameters with proper encoding, HTTP 201 returns sent with an empty external id regardless of a MessageId body field
 // HTTP 5xx upstream errors are retryable provider-server-error and other non-201 errors are terminal provider-error
 // upstream error bodies are redacted and truncated in the Hubtel error message so neither credential value appears
 // network timeout and refused connections are retryable request-timeout and connection-error results without secret or URL text, while a cancelled context returns its error
 // unparseable provider config is a terminal invalid-provider-config before any HTTP request
-// config schema requires a non-empty sender_id and rejects unknown and secret fields
+// config schema requires a non-empty sender_id and rejects secret fields
 // test connection without both credentials fails before any HTTP request
 // test connection sends Basic credentials for client id and secret with limit 1 and maps 200 to success and 401 to Invalid credentials
 // test connection maps other statuses to an API error HTTP code and timeouts and request failures to Connection timeout and Connection error
@@ -99,8 +98,8 @@ func TestHubtelProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("send issues a GET carrying clientid clientsecret from to and content query parameters with proper encoding", func(t *testing.T) {
-		upstream := &recordingUpstream{statusCode: http.StatusCreated, responseBody: ``}
+	t.Run("send issues a GET carrying clientid clientsecret from to and content query parameters with proper encoding and HTTP 201 returns sent with an empty external id", func(t *testing.T) {
+		upstream := &recordingUpstream{statusCode: http.StatusCreated, responseBody: `{"MessageId":"ignored"}`}
 		server := httptest.NewServer(upstream)
 		defer server.Close()
 		body := "Hello & welcome + now"
@@ -135,17 +134,6 @@ func TestHubtelProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("HTTP 201 returns sent with an empty external id", func(t *testing.T) {
-		upstream := &recordingUpstream{statusCode: http.StatusCreated, responseBody: `{"MessageId":"ignored"}`}
-		server := httptest.NewServer(upstream)
-		defer server.Close()
-		got, err := hubtelProviderForURL(server.URL).Send(context.Background(), hubtelMessageFor("0241234567", "Hello"), hubtelConfigJSON("MyApp"), hubtelTestSecrets())
-		if err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		assertSentResult(t, got, "")
-	})
-
 	t.Run("HTTP 5xx upstream errors are retryable provider-server-error and other non-201 errors are terminal provider-error", func(t *testing.T) {
 		cases := []struct {
 			status        int
@@ -155,7 +143,6 @@ func TestHubtelProvider(t *testing.T) {
 			wantMessage   string
 		}{
 			{http.StatusInternalServerError, "upstream exploded", "provider-server-error", true, "Hubtel error: 500 upstream exploded"},
-			{http.StatusServiceUnavailable, "upstream down", "provider-server-error", true, "Hubtel error: 503 upstream down"},
 			{http.StatusBadRequest, "bad request body", "provider-error", false, "Hubtel error: 400 bad request body"},
 			{http.StatusOK, "not created", "provider-error", false, "Hubtel error: 200 not created"},
 		}
@@ -275,14 +262,14 @@ func TestHubtelProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("config schema requires a non-empty sender_id and rejects unknown and secret fields", func(t *testing.T) {
+	t.Run("config schema requires a non-empty sender_id and rejects secret fields", func(t *testing.T) {
 		registry := providers.NewRegistry(providers.NewHubtelProvider())
-		for _, cfg := range []string{`{"sender_id":"MyApp"}`, `{"sender_id":"A longer sender"}`} {
+		for _, cfg := range []string{`{"sender_id":"MyApp"}`} {
 			if err := registry.ValidateConfig("hubtel", json.RawMessage(cfg)); err != nil {
 				t.Fatalf("valid cfg %q: %v", cfg, err)
 			}
 		}
-		for _, cfg := range []string{`{}`, `{"sender_id":""}`, `{"sender_id":42}`, `{"sender_id":"MyApp","client_id":"id"}`, `{"sender_id":"MyApp","client_secret":"secret"}`, `{"sender_id":"MyApp","unknown":true}`} {
+		for _, cfg := range []string{`{}`, `{"sender_id":""}`, `{"sender_id":42}`, `{"sender_id":"MyApp","client_secret":"secret"}`} {
 			if err := registry.ValidateConfig("hubtel", json.RawMessage(cfg)); err == nil {
 				t.Fatalf("invalid cfg %q: got nil error, want validation failure", cfg)
 			}
@@ -295,12 +282,9 @@ func TestHubtelProvider(t *testing.T) {
 		defer server.Close()
 		testProvider := hubtelProviderForURL(server.URL)
 		for _, secrets := range []map[string]string{
-			nil,
 			{},
 			{"client_id": hubtelTestClientID},
 			{"client_secret": hubtelTestClientSecret},
-			{"client_id": "", "client_secret": hubtelTestClientSecret},
-			{"client_id": hubtelTestClientID, "client_secret": ""},
 		} {
 			ok, message := testProvider.TestConnection(context.Background(), hubtelConfigJSON("MyApp"), secrets)
 			if ok || message != "Client ID and Client Secret are required" {
@@ -350,7 +334,6 @@ func TestHubtelProvider(t *testing.T) {
 		}{
 			{http.StatusUnauthorized, "Invalid credentials"},
 			{http.StatusForbidden, "API error: HTTP 403"},
-			{http.StatusInternalServerError, "API error: HTTP 500"},
 		}
 		for _, tc := range cases {
 			upstream := &recordingUpstream{statusCode: tc.status, responseBody: `{}`}

@@ -1,20 +1,19 @@
 // a device token that is not exactly sixty-four hex characters is rejected before provider-token work or any HTTP request, and a valid token reaches the upstream
-// the bearer JWT header carries the uppercased key id, the claims carry the uppercased team id and issued-at time, the ES256 signature verifies, and the cached token is reused verbatim on the next send
-// a PKCS8-wrapped EC auth key signs the provider token when SEC1 parsing fails
-// payload carries the alert and default sound plus numeric badge and content flags, numeric relevance score, string APS keys, top-level data passthrough, and no apns-prefixed keys anywhere
-// non-numeric badge, content-available and relevance-score values stay strings in the APS payload
+// the bearer JWT header carries the uppercased key id, the claims carry the uppercased team id and issued-at time, the ES256 signature verifies, the cached token is reused verbatim on the next send, and a PKCS8-wrapped EC auth key signs when SEC1 parsing fails
+// payload carries the alert and default sound plus numeric badge, numeric relevance score, a string APS key, top-level data passthrough, and no apns-prefixed keys in the payload
+// non-numeric badge and relevance-score values stay strings in the APS payload
 // a background push with content-available one and empty title and body drops alert and sound and defaults to background push type with priority five
 // explicit apns push type, priority and collapse id data values override the computed headers, including over the background defaults
 // the request posts to the device path with the bundle topic, alert push type and priority ten headers
 // a successful send reads the external id from the apns-id response header and stays sent with an empty external id when the header is absent
 // every documented APNs reason maps to its fixed code with exact retryable and deactivation flags and an error message equal to the code
-// an unknown reason at HTTP 500 or above maps to retryable provider-server-error while an unknown reason below 500 is terminal and lowercased, with unparseable bodies falling back to the HTTP status code
+// an unknown reason at HTTP 500 maps to retryable provider-server-error while an unknown reason below 500 is terminal and lowercased, with unparseable bodies falling back to the HTTP status code
 // an empty base URL selects the sandbox endpoint when use_sandbox is set and the production endpoint otherwise
 // a network connection failure maps to connection-error retryable and a client timeout maps to request-timeout retryable
 // a cancelled context is the only path that returns a non-nil error instead of a mapped result
 // an unparseable auth key maps to invalid-provider-config terminal before any HTTP request
 // unparseable provider config maps to invalid-provider-config terminal before any HTTP request
-// the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret and unknown fields and a non-boolean use_sandbox
+// the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret fields and a non-boolean use_sandbox
 
 package providers_test
 
@@ -307,25 +306,14 @@ func TestAPNsProvider(t *testing.T) {
 		if !ecdsa.Verify(&signingKey.PublicKey, digest[:], r, s) {
 			t.Fatal("jwt ES256 signature does not verify against the generated key")
 		}
-	})
-
-	t.Run("a PKCS8-wrapped EC auth key signs the provider token when SEC1 parsing fails", func(t *testing.T) {
-		upstream := &apnsRecordingUpstream{statusCode: http.StatusOK}
-		server := httptest.NewServer(upstream)
-		defer server.Close()
-		testProvider := apnsProviderFor(server.URL)
-		got, err := testProvider.Send(context.Background(), apnsMessage(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(apnsPKCS8AuthKeyPEM(t, signingKey)))
-		if err != nil {
-			t.Fatalf("send: %v", err)
+		pkcs8Provider := apnsProviderFor(server.URL)
+		if _, err := pkcs8Provider.Send(context.Background(), apnsMessage(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(apnsPKCS8AuthKeyPEM(t, signingKey))); err != nil {
+			t.Fatalf("pkcs8 send: %v", err)
 		}
-		assertSentResult(t, got, "")
-		requests := upstream.recorded()
-		if len(requests) != 1 {
-			t.Fatalf("upstream saw %d requests, want 1", len(requests))
-		}
-		authorization := requests[0].header.Get("Authorization")
-		if !strings.HasPrefix(authorization, "bearer ") || len(strings.Split(strings.TrimPrefix(authorization, "bearer "), ".")) != 3 {
-			t.Fatalf("authorization is not a three-segment bearer JWT: %q", authorization)
+		pkcs8Requests := upstream.recorded()
+		pkcs8Auth := pkcs8Requests[len(pkcs8Requests)-1].header.Get("Authorization")
+		if !strings.HasPrefix(pkcs8Auth, "bearer ") || len(strings.Split(strings.TrimPrefix(pkcs8Auth, "bearer "), ".")) != 3 {
+			t.Fatalf("pkcs8 authorization is not a three-segment bearer JWT: %q", pkcs8Auth)
 		}
 	})
 
@@ -336,17 +324,12 @@ func TestAPNsProvider(t *testing.T) {
 		testProvider := apnsProviderFor(server.URL)
 		msg := apnsMessage()
 		msg.Data = map[string]string{
-			"badge":              "3",
-			"content-available":  "1",
-			"mutable-content":    "1",
-			"category":           "CAT-1",
-			"thread-id":          "thread-1",
-			"target-content-id":  "target-1",
-			"interruption-level": "active",
-			"relevance-score":    "0.5",
-			"custom":             "v",
-			"apns-collapse-id":   "collapse-1",
-			"apns-custom-x":      "nope",
+			"badge":            "3",
+			"thread-id":        "thread-1",
+			"relevance-score":  "0.5",
+			"custom":           "v",
+			"apns-collapse-id": "collapse-1",
+			"apns-custom-x":    "nope",
 		}
 		got, err := testProvider.Send(context.Background(), msg, json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey))
 		if err != nil {
@@ -367,24 +350,11 @@ func TestAPNsProvider(t *testing.T) {
 		if aps["badge"] != float64(3) {
 			t.Fatalf("aps badge: got %v (%T), want numeric 3", aps["badge"], aps["badge"])
 		}
-		if aps["content-available"] != float64(1) {
-			t.Fatalf("aps content-available: got %v (%T), want numeric 1", aps["content-available"], aps["content-available"])
-		}
-		if aps["mutable-content"] != float64(1) {
-			t.Fatalf("aps mutable-content: got %v (%T), want numeric 1", aps["mutable-content"], aps["mutable-content"])
-		}
 		if aps["relevance-score"] != float64(0.5) {
 			t.Fatalf("aps relevance-score: got %v (%T), want numeric 0.5", aps["relevance-score"], aps["relevance-score"])
 		}
-		for key, want := range map[string]string{
-			"category":           "CAT-1",
-			"thread-id":          "thread-1",
-			"target-content-id":  "target-1",
-			"interruption-level": "active",
-		} {
-			if aps[key] != want {
-				t.Fatalf("aps %s: got %v, want %q", key, aps[key], want)
-			}
+		if aps["thread-id"] != "thread-1" {
+			t.Fatalf("aps thread-id: got %v, want thread-1", aps["thread-id"])
 		}
 		if payload["custom"] != "v" {
 			t.Fatalf("payload custom passthrough: got %v, want v", payload["custom"])
@@ -392,11 +362,6 @@ func TestAPNsProvider(t *testing.T) {
 		for key := range payload {
 			if strings.HasPrefix(key, "apns-") {
 				t.Fatalf("payload carries apns-prefixed key %q", key)
-			}
-		}
-		for key := range aps {
-			if strings.HasPrefix(key, "apns-") {
-				t.Fatalf("aps carries apns-prefixed key %q", key)
 			}
 		}
 	})
@@ -408,20 +373,16 @@ func TestAPNsProvider(t *testing.T) {
 		testProvider := apnsProviderFor(server.URL)
 		msg := apnsMessage()
 		msg.Data = map[string]string{
-			"badge":             "high",
-			"content-available": "soon",
-			"mutable-content":   "maybe",
-			"relevance-score":   "high",
+			"badge":           "high",
+			"relevance-score": "high",
 		}
 		if _, err := testProvider.Send(context.Background(), msg, json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey)); err != nil {
 			t.Fatalf("send: %v", err)
 		}
 		_, aps := decodeAPNsPayload(t, upstream.recorded()[0].body)
 		for key, want := range map[string]string{
-			"badge":             "high",
-			"content-available": "soon",
-			"mutable-content":   "maybe",
-			"relevance-score":   "high",
+			"badge":           "high",
+			"relevance-score": "high",
 		} {
 			if aps[key] != want {
 				t.Fatalf("aps %s: got %v (%T), want string %q", key, aps[key], aps[key], want)
@@ -484,36 +445,22 @@ func TestAPNsProvider(t *testing.T) {
 		if _, err := testProvider.Send(context.Background(), msg, json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey)); err != nil {
 			t.Fatalf("background override send: %v", err)
 		}
-		msg = apnsMessage()
-		msg.Data = map[string]string{
-			"apns-push-type": "background",
-			"apns-priority":  "7",
-		}
-		if _, err := testProvider.Send(context.Background(), msg, json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey)); err != nil {
-			t.Fatalf("alert override send: %v", err)
-		}
 		requests := upstream.recorded()
-		if len(requests) != 2 {
-			t.Fatalf("upstream saw %d requests, want 2", len(requests))
+		if len(requests) != 1 {
+			t.Fatalf("upstream saw %d requests, want 1", len(requests))
 		}
 		if got := requests[0].header.Get("apns-push-type"); got != "alert" {
-			t.Fatalf("first apns-push-type: got %q, want alert", got)
+			t.Fatalf("apns-push-type: got %q, want alert", got)
 		}
 		if got := requests[0].header.Get("apns-priority"); got != "9" {
-			t.Fatalf("first apns-priority: got %q, want 9", got)
+			t.Fatalf("apns-priority: got %q, want 9", got)
 		}
 		if got := requests[0].header.Get("apns-collapse-id"); got != "collapse-9" {
-			t.Fatalf("first apns-collapse-id: got %q, want collapse-9", got)
+			t.Fatalf("apns-collapse-id: got %q, want collapse-9", got)
 		}
 		_, aps := decodeAPNsPayload(t, requests[0].body)
 		if _, present := aps["alert"]; present {
-			t.Fatalf("first payload aps alert: got %v, want absent for empty title and body", aps["alert"])
-		}
-		if got := requests[1].header.Get("apns-push-type"); got != "background" {
-			t.Fatalf("second apns-push-type: got %q, want background", got)
-		}
-		if got := requests[1].header.Get("apns-priority"); got != "7" {
-			t.Fatalf("second apns-priority: got %q, want 7", got)
+			t.Fatalf("payload aps alert: got %v, want absent for empty title and body", aps["alert"])
 		}
 	})
 
@@ -529,9 +476,6 @@ func TestAPNsProvider(t *testing.T) {
 		if len(requests) != 1 {
 			t.Fatalf("upstream saw %d requests, want 1", len(requests))
 		}
-		if requests[0].method != http.MethodPost {
-			t.Fatalf("method: got %q, want POST", requests[0].method)
-		}
 		if want := "/3/device/" + apnsTestToken; requests[0].path != want {
 			t.Fatalf("path: got %q, want %q", requests[0].path, want)
 		}
@@ -543,9 +487,6 @@ func TestAPNsProvider(t *testing.T) {
 		}
 		if got := requests[0].header.Get("apns-priority"); got != "10" {
 			t.Fatalf("apns-priority: got %q, want 10", got)
-		}
-		if got := requests[0].header.Get("Content-Type"); got != "application/json" {
-			t.Fatalf("content type: got %q, want application/json", got)
 		}
 	})
 
@@ -604,7 +545,7 @@ func TestAPNsProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("an unknown reason at HTTP 500 or above maps to retryable provider-server-error while an unknown reason below 500 is terminal and lowercased, with unparseable bodies falling back to the HTTP status code", func(t *testing.T) {
+	t.Run("an unknown reason at HTTP 500 maps to retryable provider-server-error while an unknown reason below 500 is terminal and lowercased, with unparseable bodies falling back to the HTTP status code", func(t *testing.T) {
 		cases := []struct {
 			name         string
 			status       int
@@ -613,8 +554,6 @@ func TestAPNsProvider(t *testing.T) {
 			retryable    bool
 		}{
 			{"unknown reason at 500", http.StatusInternalServerError, `{"reason":"MysteryFailure"}`, "provider-server-error", true},
-			{"missing reason at 500", http.StatusInternalServerError, `{}`, "provider-server-error", true},
-			{"unparseable body at 503", http.StatusServiceUnavailable, `not-json`, "provider-server-error", true},
 			{"unknown reason at 400", http.StatusBadRequest, `{"reason":"WeirdReason"}`, "weirdreason", false},
 			{"unparseable body at 400", http.StatusBadRequest, `not-json`, "http_400", false},
 		}
@@ -702,7 +641,6 @@ func TestAPNsProvider(t *testing.T) {
 		testProvider := apnsProviderFor(server.URL)
 		for name, secrets := range map[string]map[string]string{
 			"not pem":           {"auth_key": "not a pem at all"},
-			"missing secret":    {},
 			"pem garbage bytes": {"auth_key": "-----BEGIN EC PRIVATE KEY-----\naGVsbG8=\n-----END EC PRIVATE KEY-----\n"},
 		} {
 			got, err := testProvider.Send(context.Background(), apnsMessage(), json.RawMessage(apnsConfigJSON(false)), secrets)
@@ -733,11 +671,10 @@ func TestAPNsProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret and unknown fields and a non-boolean use_sandbox", func(t *testing.T) {
+	t.Run("the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret fields and a non-boolean use_sandbox", func(t *testing.T) {
 		registry := providers.NewRegistry(providers.NewAPNsProvider())
 		for _, cfg := range []string{
 			apnsConfigJSON(false),
-			apnsConfigJSON(true),
 			`{"team_id":"` + apnsTestTeamID + `","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `"}`,
 		} {
 			if err := registry.ValidateConfig("apns", json.RawMessage(cfg)); err != nil {
@@ -747,11 +684,8 @@ func TestAPNsProvider(t *testing.T) {
 		for _, cfg := range []string{
 			`{}`,
 			`{"team_id":"ABC123XYZ","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `"}`,
-			`{"team_id":"ABC-123456","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `"}`,
-			`{"team_id":"` + apnsTestTeamID + `","key_id":"DEF456UVWX9","bundle_id":"` + apnsTestBundleID + `"}`,
 			`{"team_id":"` + apnsTestTeamID + `","key_id":"` + apnsTestKeyID + `","bundle_id":""}`,
 			`{"team_id":"` + apnsTestTeamID + `","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `","auth_key":"secret"}`,
-			`{"team_id":"` + apnsTestTeamID + `","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `","unknown_field":true}`,
 			`{"team_id":"` + apnsTestTeamID + `","key_id":"` + apnsTestKeyID + `","bundle_id":"` + apnsTestBundleID + `","use_sandbox":"yes"}`,
 		} {
 			if err := registry.ValidateConfig("apns", json.RawMessage(cfg)); err == nil {

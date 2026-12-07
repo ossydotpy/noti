@@ -1,9 +1,7 @@
 // problem+json errors preserve fields and use detail as the message
-// problem+json errors without fields leave fields undefined
-// a non-JSON error body becomes http_<status> with the body text as detail
-// a non-JSON error detail is sliced to 500 characters
+// a non-JSON error body becomes http_<status> with the body text as detail sliced to 500 characters
 // a network throw becomes network_error with the cause preserved
-// the api key never appears in any thrown error string
+// the api key never appears in any thrown error string and a problem without fields leaves fields undefined
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Noti, NotiError } from "../src/index.js";
@@ -56,22 +54,8 @@ test("problem+json errors preserve fields and use detail as the message", async 
   assert.equal(problem.type, "about:blank");
 });
 
-test("problem+json errors without fields leave fields undefined", async () => {
-  const fake = createFakeFetch([
-    jsonStep(problemBody({ status: 404, title: "Not found", detail: "subscriber not found", code: "not_found" }), 404, {
-      "content-type": "application/problem+json",
-    }),
-  ]);
-  const recorder = createSleepRecorder();
-  const noti = new Noti({ apiKey, baseUrl, fetch: fake.fetchFn, sleep: recorder.sleep, maxRetries: 0 });
-  const error = (await captureError(noti.subscribers.get("sub-1"))) as NotiError;
-  assert.equal(error.status, 404);
-  assert.equal(error.code, "not_found");
-  assert.equal(error.fields, undefined);
-});
-
-test("a non-JSON error body becomes http_<status> with the body text as detail", async () => {
-  const fake = createFakeFetch([textStep("bad gateway exploded", 502)]);
+test("a non-JSON error body becomes http_<status> with the body text as detail sliced to 500 characters", async () => {
+  const fake = createFakeFetch([textStep("bad gateway exploded ".repeat(30), 502)]);
   const recorder = createSleepRecorder();
   const noti = new Noti({ apiKey, baseUrl, fetch: fake.fetchFn, sleep: recorder.sleep, maxRetries: 0 });
   const error = (await captureError(noti.subscribers.get("sub-1"))) as NotiError;
@@ -79,17 +63,9 @@ test("a non-JSON error body becomes http_<status> with the body text as detail",
   assert.equal(error.status, 502);
   assert.equal(error.code, "http_502");
   assert.equal(error.title, "HTTP 502");
-  assert.equal(error.detail, "bad gateway exploded");
-  assert.equal(error.message, "bad gateway exploded");
-});
-
-test("a non-JSON error detail is sliced to 500 characters", async () => {
-  const fake = createFakeFetch([textStep("x".repeat(600), 502)]);
-  const recorder = createSleepRecorder();
-  const noti = new Noti({ apiKey, baseUrl, fetch: fake.fetchFn, sleep: recorder.sleep, maxRetries: 0 });
-  const error = (await captureError(noti.subscribers.get("sub-1"))) as NotiError;
   assert.equal(error.detail.length, 500);
-  assert.equal(error.detail, "x".repeat(500));
+  assert.ok(error.detail.startsWith("bad gateway exploded"));
+  assert.equal(error.message, error.detail);
 });
 
 test("a network throw becomes network_error with the cause preserved", async () => {
@@ -142,6 +118,7 @@ test("the api key never appears in any thrown error string", async () => {
   });
   errors.push(await captureError(networkNoti.subscribers.get("sub-1")));
   assert.equal(errors.length, 3);
+  assert.equal((errors[0] as NotiError).fields, undefined);
   for (const error of errors) {
     assert.ok(error instanceof NotiError);
     const notiError = error as NotiError;

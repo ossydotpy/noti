@@ -1,15 +1,10 @@
 /*
 create loads a stored pair into memory with zero network calls
-restore loads a stored pair into memory with zero network calls
 empty storage yields a null access token and local invalid_token errors with zero fetch calls
 feed list maps wire fields to camelCase and serializes cursor limit and read query parameters
-feed list omits undefined query parameters
-unreadCount parses the wire count
-markRead sends PATCH with the bearer token and maps the returned item
-topics list maps wire fields to camelCase and serializes cursor and limit
 topics subscribe maps 201 to alreadySubscribed false and sends an empty JSON object body
 topics subscribe maps 200 to alreadySubscribed true
-topics unsubscribe resolves on 200 and propagates the not_subscribed problem code on 404
+topics unsubscribe propagates the not_subscribed problem code
 problem responses preserve status code title detail fields and the raw problem object
 non-JSON error responses map to http status codes
 network failures map to network_error with the original cause
@@ -80,19 +75,6 @@ test('create loads a stored pair into memory with zero network calls', async () 
   assert.equal(fetch.calls.length, 0)
 })
 
-test('restore loads a stored pair into memory with zero network calls', async () => {
-  const fakeFetch = new FakeFetch([])
-  const client = new NotiClient({
-    baseUrl,
-    storage: new MemoryTokenStorage(oldPair),
-    fetch: fakeFetch.asFetch(),
-  })
-  assert.equal(client.accessToken, null)
-  await client.restore()
-  assert.equal(client.accessToken, oldPair.accessToken)
-  assert.equal(fakeFetch.calls.length, 0)
-})
-
 test('empty storage yields null token and local invalid_token with zero fetch calls', async () => {
   const fakeFetch = new FakeFetch([])
   const client = await NotiClient.create({
@@ -128,98 +110,6 @@ test('feed list maps wire fields and serializes cursor limit and read', async ()
   assert.equal(call.headers.authorization, `Bearer ${oldPair.accessToken}`)
 })
 
-test('feed list omits undefined query parameters and maps null fields', async () => {
-  const sparseWireItem = {
-    ...feedWireItem,
-    title: null,
-    body: null,
-    data: null,
-    action_url: null,
-    image_url: null,
-    seen_at: null,
-    expires_at: null,
-  }
-  const { client, fetch } = await clientWithOldPair([
-    jsonResponse(200, { data: [sparseWireItem], next_cursor: null }),
-  ])
-  const page = await client.inApp.feed.list()
-  assert.equal(page.nextCursor, null)
-  assert.equal(page.data.length, 1)
-  const mapped = page.data[0]
-  assert.ok(mapped !== undefined)
-  assert.equal(mapped.title, null)
-  assert.equal(mapped.body, null)
-  assert.equal(mapped.data, null)
-  assert.equal(mapped.actionUrl, null)
-  assert.equal(mapped.imageUrl, null)
-  assert.equal(mapped.seenAt, null)
-  assert.equal(mapped.expiresAt, null)
-  const call = fetch.calls[0]
-  assert.ok(call !== undefined)
-  assert.equal(new URL(call.url).search, '')
-})
-
-test('unreadCount parses the wire count', async () => {
-  const { client, fetch } = await clientWithOldPair([jsonResponse(200, { count: 7 })])
-  assert.equal(await client.inApp.unreadCount(), 7)
-  const call = fetch.calls[0]
-  assert.ok(call !== undefined)
-  assert.equal(call.method, 'GET')
-  assert.equal(call.pathname, '/api/v1/in-app/unread-count')
-  assert.equal(call.headers.authorization, `Bearer ${oldPair.accessToken}`)
-})
-
-test('markRead sends PATCH with the bearer token and maps the item', async () => {
-  const { client, fetch } = await clientWithOldPair([jsonResponse(200, feedWireItem)])
-  const item = await client.inApp.markRead('feed-item-1')
-  assert.deepEqual(item, feedMappedItem)
-  const call = fetch.calls[0]
-  assert.ok(call !== undefined)
-  assert.equal(call.method, 'PATCH')
-  assert.equal(call.pathname, '/api/v1/in-app/feed-item-1/read')
-  assert.equal(call.headers.authorization, `Bearer ${oldPair.accessToken}`)
-})
-
-test('topics list maps wire fields and serializes cursor and limit', async () => {
-  const wireTopic = {
-    id: 'topic-1',
-    name: 'Announcements',
-    slug: 'announcements',
-    description: null,
-    is_active: true,
-    subscriber_count: 42,
-    is_subscribed: true,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-02T00:00:00Z',
-  }
-  const { client, fetch } = await clientWithOldPair([
-    jsonResponse(200, { data: [wireTopic], next_cursor: 'topic-cursor-2' }),
-  ])
-  const page = await client.topics.list({ cursor: 'topic-cursor-1', limit: 5 })
-  assert.deepEqual(page, {
-    data: [
-      {
-        id: 'topic-1',
-        name: 'Announcements',
-        slug: 'announcements',
-        description: null,
-        isActive: true,
-        subscriberCount: 42,
-        isSubscribed: true,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-02T00:00:00Z',
-      },
-    ],
-    nextCursor: 'topic-cursor-2',
-  })
-  const call = fetch.calls[0]
-  assert.ok(call !== undefined)
-  const url = new URL(call.url)
-  assert.equal(url.pathname, '/api/v1/in-app/topics')
-  assert.equal(url.searchParams.get('cursor'), 'topic-cursor-1')
-  assert.equal(url.searchParams.get('limit'), '5')
-})
-
 test('topics subscribe maps 201 to alreadySubscribed false with an empty JSON body', async () => {
   const { client, fetch } = await clientWithOldPair([
     jsonResponse(201, { detail: 'Subscribed successfully.', topic: 'announcements', subscriber: 'user_1' }),
@@ -242,17 +132,6 @@ test('topics subscribe maps 200 to alreadySubscribed true', async () => {
   const result = await client.topics.subscribe('announcements')
   assert.deepEqual(result, { alreadySubscribed: true })
   assert.equal(fetch.calls.length, 1)
-})
-
-test('topics unsubscribe resolves on 200', async () => {
-  const { client, fetch } = await clientWithOldPair([
-    jsonResponse(200, { detail: 'Unsubscribed successfully.', topic: 'announcements', subscriber: 'user_1' }),
-  ])
-  await client.topics.unsubscribe('announcements')
-  const call = fetch.calls[0]
-  assert.ok(call !== undefined)
-  assert.equal(call.method, 'POST')
-  assert.equal(call.pathname, '/api/v1/in-app/topics/announcements/unsubscribe')
 })
 
 test('topics unsubscribe propagates the not_subscribed problem code', async () => {

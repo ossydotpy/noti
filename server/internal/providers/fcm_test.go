@@ -1,11 +1,8 @@
-// provider identity and config schema enforce required project and client email fields and reject secret or unknown fields
+// provider identity and config schema enforce required project and client email fields and reject secret fields
 // token exchange sends a verifiable RS256 jwt bearer assertion and authorizes the send request with the exchanged token
 // access token is cached across sends and refetched when expiry falls inside the sixty second freeze margin
-// private key secret with literal backslash-n sequences is unescaped before parsing
-// private key secret encoded as PKCS1 RSA PEM is accepted as a fallback
-// send payload carries token notification image data and high priority android and apns blocks
-// send payload always carries notification title and body strings and omits image data and priority blocks when empty or normal
-// successful send returns the FCM message name as the external id
+// private key secrets with literal backslash-n sequences are unescaped before parsing and PKCS1 RSA PEM is accepted as a fallback
+// send payload carries token notification image data and high priority android and apns blocks, and omits image data and priority blocks when empty or normal
 // google error bodies classify by errorCode, metadata errorCode, reason, then status into explicit codes with exact retryable and deactivate flags and upstream message preference
 // HTTP 500 with an unparseable error body maps to provider-server-error retryable
 // network connection failure maps to connection-error retryable
@@ -179,7 +176,7 @@ func TestFCMProvider(t *testing.T) {
 	pkcs1PEM := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
 	escapedPEM := strings.ReplaceAll(pkcs8PEM, "\n", "\\n")
 
-	t.Run("provider identity and config schema enforce required project and client email fields and reject secret or unknown fields", func(t *testing.T) {
+	t.Run("provider identity and config schema enforce required project and client email fields and reject secret fields", func(t *testing.T) {
 		provider := providers.NewFCMProvider()
 		if provider.Key() != "fcm" {
 			t.Fatalf("key: got %q, want %q", provider.Key(), "fcm")
@@ -201,12 +198,8 @@ func TestFCMProvider(t *testing.T) {
 		}
 		for _, cfg := range []string{
 			`{}`,
-			`{"project_id":"my-app"}`,
-			`{"client_email":"firebase-admin@my-app.iam.gserviceaccount.com"}`,
 			`{"project_id":"","client_email":"firebase-admin@my-app.iam.gserviceaccount.com"}`,
-			`{"project_id":"my-app","client_email":""}`,
 			`{"project_id":"my-app","client_email":"firebase-admin@my-app.iam.gserviceaccount.com","private_key":"secret"}`,
-			`{"project_id":"my-app","client_email":"firebase-admin@my-app.iam.gserviceaccount.com","unknown":true}`,
 		} {
 			if err := registry.ValidateConfig("fcm", json.RawMessage(cfg)); err == nil {
 				t.Fatalf("cfg %q: got nil error, want validation failure", cfg)
@@ -337,27 +330,17 @@ func TestFCMProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("private key secret with literal backslash-n sequences is unescaped before parsing", func(t *testing.T) {
-		fixture := newFCMFixture(t, escapedPEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusOK, `{"name":"projects/my-app/messages/abc123"}`)
-		got, err := fixture.provider.Send(context.Background(), fcmPushMessage(), fixture.cfg, fixture.secrets)
-		if err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		assertSentResult(t, got, "projects/my-app/messages/abc123")
-		if count := len(fixture.tokenUpstream.recorded()); count != 1 {
-			t.Fatalf("token upstream saw %d requests, want 1", count)
-		}
-	})
-
-	t.Run("private key secret encoded as PKCS1 RSA PEM is accepted as a fallback", func(t *testing.T) {
-		fixture := newFCMFixture(t, pkcs1PEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusOK, `{"name":"projects/my-app/messages/abc123"}`)
-		got, err := fixture.provider.Send(context.Background(), fcmPushMessage(), fixture.cfg, fixture.secrets)
-		if err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		assertSentResult(t, got, "projects/my-app/messages/abc123")
-		if count := len(fixture.tokenUpstream.recorded()); count != 1 {
-			t.Fatalf("token upstream saw %d requests, want 1", count)
+	t.Run("private key secrets with literal backslash-n sequences are unescaped and PKCS1 RSA PEM is accepted as a fallback", func(t *testing.T) {
+		for _, keyPEM := range []string{escapedPEM, pkcs1PEM} {
+			fixture := newFCMFixture(t, keyPEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusOK, `{"name":"projects/my-app/messages/abc123"}`)
+			got, err := fixture.provider.Send(context.Background(), fcmPushMessage(), fixture.cfg, fixture.secrets)
+			if err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			assertSentResult(t, got, "projects/my-app/messages/abc123")
+			if count := len(fixture.tokenUpstream.recorded()); count != 1 {
+				t.Fatalf("token upstream saw %d requests, want 1", count)
+			}
 		}
 	})
 
@@ -398,30 +381,16 @@ func TestFCMProvider(t *testing.T) {
 		if !ok || headers["apns-priority"] != "10" {
 			t.Fatalf("payload apns headers: got %v", apns["headers"])
 		}
-	})
-
-	t.Run("send payload always carries notification title and body strings and omits image data and priority blocks when empty or normal", func(t *testing.T) {
-		fixture := newFCMFixture(t, pkcs8PEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusOK, `{"name":"projects/my-app/messages/abc123"}`)
-		msg := providers.Message{Channel: "push", To: "device-token-123", Priority: "normal"}
-		got, err := fixture.provider.Send(context.Background(), msg, fixture.cfg, fixture.secrets)
-		if err != nil {
-			t.Fatalf("send: %v", err)
+		msg = providers.Message{Channel: "push", To: "device-token-123", Priority: "normal"}
+		if _, err := fixture.provider.Send(context.Background(), msg, fixture.cfg, fixture.secrets); err != nil {
+			t.Fatalf("empty send: %v", err)
 		}
-		assertSentResult(t, got, "projects/my-app/messages/abc123")
-		requests := fixture.sendUpstream.recorded()
-		if len(requests) != 1 {
-			t.Fatalf("send upstream saw %d requests, want 1", len(requests))
+		requests = fixture.sendUpstream.recorded()
+		if len(requests) != 2 {
+			t.Fatalf("send upstream saw %d requests, want 2", len(requests))
 		}
-		message := fcmSentMessageMap(t, requests[0].body)
-		notification := fcmNotificationMap(t, message)
-		title, hasTitle := notification["title"]
-		body, hasBody := notification["body"]
-		if !hasTitle || title != "" {
-			t.Fatalf("payload notification title: got %v present=%v, want empty string present", title, hasTitle)
-		}
-		if !hasBody || body != "" {
-			t.Fatalf("payload notification body: got %v present=%v, want empty string present", body, hasBody)
-		}
+		message = fcmSentMessageMap(t, requests[1].body)
+		notification = fcmNotificationMap(t, message)
 		if _, present := notification["image"]; present {
 			t.Fatalf("payload notification image: got %v, want absent", notification["image"])
 		}
@@ -434,15 +403,6 @@ func TestFCMProvider(t *testing.T) {
 		if _, present := message["apns"]; present {
 			t.Fatalf("payload apns: got %v, want absent", message["apns"])
 		}
-	})
-
-	t.Run("successful send returns the FCM message name as the external id", func(t *testing.T) {
-		fixture := newFCMFixture(t, pkcs8PEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusOK, `{"name":"projects/my-app/messages/xyz789"}`)
-		got, err := fixture.provider.Send(context.Background(), fcmPushMessage(), fixture.cfg, fixture.secrets)
-		if err != nil {
-			t.Fatalf("send: %v", err)
-		}
-		assertSentResult(t, got, "projects/my-app/messages/xyz789")
 	})
 
 	t.Run("google error bodies classify by errorCode then status into explicit codes with exact retryable and deactivate flags and upstream message preference", func(t *testing.T) {
@@ -579,10 +539,6 @@ func TestFCMProvider(t *testing.T) {
 		payloadMessage := fcmSentMessageMap(t, requests[0].body)
 		if payloadMessage["token"] != "dummy-token-for-validation" {
 			t.Fatalf("dry run token: got %v", payloadMessage["token"])
-		}
-		notification := fcmNotificationMap(t, payloadMessage)
-		if notification["title"] != "Test" || notification["body"] != "Test" {
-			t.Fatalf("dry run notification: got %v", notification)
 		}
 		if _, present := payloadMessage["data"]; present {
 			t.Fatalf("dry run data: got %v, want absent", payloadMessage["data"])

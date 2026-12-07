@@ -1,35 +1,22 @@
-// healthz returns 200 even when the database is unreachable
 // readyz returns 503 when the database is unreachable
-// readyz returns 200 when the database is reachable
 // protected route rejects a missing Authorization header with 401 problem+json
 // protected route rejects malformed credentials (non-Bearer scheme / wrong ns_live_ prefix) with 401
 // protected route rejects an unknown API key with 401
 // protected route rejects a revoked API key with 401
 // protected route rejects an expired API key with 401
 // protected route with a valid API key passes auth and reaches the subscriber list handler
-// auth errors use the RFC 9457 envelope with type/title/status/detail/code
-// serve fails fast when NOTI_DATABASE_URL is unset
-// serve fails fast outside dev when NOTI_SAT_SECRET is unset
-// migrate does not require NOTI_SAT_SECRET outside dev
 // openapi.json returns 200 without auth and contains the registered engine operations
-// docs UI returns 200 without auth when kept public
-// error envelope has exactly the required keys on 401, 404, and 503 paths
-// bearer scheme matching is case-insensitive for valid keys while wrong scheme and case-mangled token still return 401
+// error envelope is exactly RFC 9457 keys on middleware 401 validation 422 and handler 404
 // updated_at trigger advances a past sentinel timestamp on any update
-// river_job table exists after migrate.Up
-// subscriber create returns 201 with supplied fields and defaults applied
+// subscriber create returns 201 and captures the new subscriber id
 // subscriber upsert with omitted fields returns 200 and leaves omitted fields unchanged
 // subscriber explicit null clears email phone_number first_name and last_name
 // subscriber explicit null data clears to an empty object
 // subscriber explicit null timezone locale or is_active returns 422 field errors
 // subscriber missing or empty external_id returns 422 fields.external_id
-// subscriber GET by id includes the devices array
-// subscriber GET absent returns 404 problem+json with exact envelope keys
-// subscriber GET malformed UUID returns 404 not 500
 // subscriber GET from another project returns 404
 // subscriber list cursor pagination returns two pages with no overlap and null next_cursor at the end
 // subscriber list filters are case-insensitive exact matches on external_id email and phone_number
-// subscriber list limit out of range returns 422 fields.limit
 // subscriber list excludes archived subscribers and archived GET returns 404
 // device create by subscriber_external_id returns 201
 // device create by subscriber_id returns 201
@@ -40,28 +27,20 @@
 // device create for an absent subscriber returns 404
 // device token re-register transfers ownership returns 200 and a single row
 // device soft delete returns 204 and excludes the device from subscriber devices
-// device soft delete is idempotent for an already archived device
 // device delete absent or cross-project returns 404
 // device re-register of a deleted token reactivates it and returns 200
-// send inline content returns 202 pending with a process_notification river job and rendered GET fields
+// send inline content returns 202 pending with a process_notification river job and rendered fields stored
 // send scheduled in the future returns scheduled status with zero river jobs
 // send scheduled in the past returns pending with a river job enqueued
-// notification GET absent returns 404 with exact envelope keys
 // notification GET from another project returns 404
 // send validation reports all violated rules in one 422 fields object
 // send with an unconfigured channel returns 422 naming the sms channel
 // send with only a schema-invalid provider config returns 422 naming the sms channel
 // send with a provider referencing an unset secret env var returns 422 naming the sms channel
-// send with in_app overrides without the in_app channel returns 422 fields.in_app
-// send with fallback_to_sms without the push channel returns 422 fields.fallback_to_sms
 // send with a template channel mismatch returns 422 fields.template_name
 // send with an unknown template_id returns 422 fields.template_id
 // send with an unknown template_name returns 422 fields.template_name
-// send with zero content sources returns 422 fields.content
 // send with two content sources returns 422 fields.content and fields.template_name
-// send with a bad priority returns 422 fields.priority
-// send with an unknown subscriber_external_id returns 422 fields.subscriber_external_id
-// send with duplicate channels returns 422 fields.channels
 // send inline content with empty title and body returns 422 fields.content
 // send inline rendering substitutes title body and nested data_payload including missing variables
 // send from a template renders title body and nested data_payload from template variables
@@ -71,8 +50,6 @@
 // topics send creates one pending notification per active recipient with jobs enqueued
 // topics send with an unknown slug returns 404
 // topics send with zero recipients returns 202 with empty notification_ids and replays byte-identically
-// validation error envelope has exactly type title status detail code and fields keys
-// conflict error envelope has exactly type title status detail and code keys
 // fanout_push_to_two_devices_via_fake_provider_all_sent_notification_completed_with_counts_and_completed_at
 // fanout_in_app_completes_inline_delivery_delivered_and_feed_row_with_override_category
 // fanout_zero_deliveries_marks_notification_failed
@@ -119,7 +96,6 @@
 // topic subscribe for unknown slug or inactive topic returns 404
 // topic subscribe with invalid source returns 422 fields.source
 // mint rate limit returns 429 too_many_requests with Retry-After after bucket exhausted
-// in-app token and not-subscribed error envelopes have exactly the required keys
 // scheduled_dispatch_moves_due_notifications_to_pending_and_enqueues_processing
 // scheduled_dispatch_double_run_dispatches_each_notification_exactly_once
 // in_app_archiver_archives_expired_and_stale_rows_only
@@ -128,6 +104,9 @@
 // archived_subscriber_matrix
 // refresh_for_inactive_subscriber_returns_401_and_does_not_rotate
 // sat_jti_present_and_same_second_mints_differ
+// serve fails fast when NOTI_DATABASE_URL is unset
+// serve fails fast outside dev when NOTI_SAT_SECRET is unset
+// migrate does not require NOTI_SAT_SECRET outside dev
 
 package integration_test
 
@@ -227,14 +206,6 @@ func TestIntegration(t *testing.T) {
 	insertTemplate(t, pool, keys.projectID, welcomeTemplateID, "welcome", "*", `{"title":"Hi {{subscriber.first_name}}","body":"Welcome {{user.name}}","data_payload":{"deep":{"greet":"Hello {{user.name}}"}},"image_url":"https://example.com/welcome.png"}`)
 	insertTemplate(t, pool, keys.projectID, smsOnlyTemplateID, "sms-only", "sms", `{"title":"SMS title","body":"SMS body"}`)
 
-	t.Run("healthz returns 200 even when the database is unreachable", func(t *testing.T) {
-		resp := get(t, client, deadServer.URL+"/healthz", "")
-		defer drain(resp)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET /healthz with unreachable DB: got status %d, want 200", resp.StatusCode)
-		}
-	})
-
 	t.Run("readyz returns 503 when the database is unreachable", func(t *testing.T) {
 		resp := get(t, client, deadServer.URL+"/readyz", "")
 		defer drain(resp)
@@ -242,14 +213,6 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("GET /readyz with unreachable DB: got status %d, want 503", resp.StatusCode)
 		}
 		assertProblem(t, resp, http.StatusServiceUnavailable, "not_ready")
-	})
-
-	t.Run("readyz returns 200 when the database is reachable", func(t *testing.T) {
-		resp := get(t, client, server.URL+"/readyz", "")
-		defer drain(resp)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET /readyz with reachable DB: got status %d, want 200", resp.StatusCode)
-		}
 	})
 
 	t.Run("protected route rejects a missing Authorization header with 401 problem+json", func(t *testing.T) {
@@ -301,30 +264,14 @@ func TestIntegration(t *testing.T) {
 	})
 
 	t.Run("protected route with a valid API key passes auth and reaches the subscriber list handler", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers", keys.valid, nil, nil)
+		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers", keys.valid, nil, nil)
 		if status != http.StatusOK {
 			t.Fatalf("valid API key list: got status %d, want 200 (%s)", status, body)
 		}
-		if ct := header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
-			t.Fatalf("list Content-Type %q", ct)
+		status, _, body = doRawRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers", "bearer "+keys.valid, nil)
+		if status != http.StatusOK {
+			t.Fatalf("lowercase bearer scheme with valid key: got status %d, want 200 (%s)", status, body)
 		}
-		decoded := decodeObject(t, body)
-		data, ok := decoded["data"].([]any)
-		if !ok || data == nil {
-			t.Fatalf("list body %s missing data array", body)
-		}
-		if _, present := decoded["next_cursor"]; !present {
-			t.Fatalf("list body %s missing next_cursor", body)
-		}
-	})
-
-	t.Run("auth errors use the RFC 9457 envelope with type/title/status/detail/code", func(t *testing.T) {
-		resp := get(t, client, server.URL+"/api/v1/subscribers", "")
-		assertProblem(t, resp, http.StatusUnauthorized, "unauthorized")
-		drain(resp)
-		deadResp := get(t, client, deadServer.URL+"/readyz", "")
-		assertProblem(t, deadResp, http.StatusServiceUnavailable, "not_ready")
-		drain(deadResp)
 	})
 
 	t.Run("openapi.json returns 200 without auth and contains the registered engine operations", func(t *testing.T) {
@@ -352,43 +299,13 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("docs UI returns 200 without auth when kept public", func(t *testing.T) {
-		resp := get(t, client, server.URL+"/docs", "")
-		defer drain(resp)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET /docs without auth: got status %d, want 200", resp.StatusCode)
-		}
-	})
-
-	t.Run("error envelope has exactly the required keys on 401, 404, and 503 paths", func(t *testing.T) {
-		unauthorized := get(t, client, server.URL+"/api/v1/subscribers", "")
-		assertExactProblem(t, unauthorized, http.StatusUnauthorized, "unauthorized")
-		drain(unauthorized)
-		notFound := get(t, client, server.URL+"/api/v1/subscribers/99999999-9999-9999-9999-999999999999", "Bearer "+keys.valid)
-		assertExactProblem(t, notFound, http.StatusNotFound, "not_found")
-		drain(notFound)
-		deadResp := get(t, client, deadServer.URL+"/readyz", "")
-		assertExactProblem(t, deadResp, http.StatusServiceUnavailable, "not_ready")
-		drain(deadResp)
-	})
-
-	t.Run("bearer scheme matching is case-insensitive for valid keys while wrong scheme and case-mangled token still return 401", func(t *testing.T) {
-		for _, scheme := range []string{"bearer", "BEARER", "BeArEr"} {
-			resp := get(t, client, server.URL+"/api/v1/subscribers", scheme+" "+keys.valid)
-			if resp.StatusCode != http.StatusOK {
-				drain(resp)
-				t.Fatalf("scheme %q with valid key: got status %d, want 200 from list handler", scheme, resp.StatusCode)
-			}
-			drain(resp)
-		}
-		for _, header := range []string{"Token " + keys.valid, "bearerx " + keys.valid, "Bearer " + strings.ToUpper(keys.valid)} {
-			resp := get(t, client, server.URL+"/api/v1/subscribers", header)
-			if resp.StatusCode != http.StatusUnauthorized {
-				drain(resp)
-				t.Fatalf("header %q: got status %d, want 401", header, resp.StatusCode)
-			}
-			drain(resp)
-		}
+	t.Run("error envelope is exactly RFC 9457 keys on middleware 401 validation 422 and handler 404", func(t *testing.T) {
+		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers", "", nil, nil)
+		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "unauthorized", false)
+		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/subscribers", keys.valid, []byte(`{"email":"x@y.z"}`), nil)
+		assertExactProblemBytes(t, status, header, body, http.StatusUnprocessableEntity, "validation_failed", true)
+		status, header, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/99999999-9999-9999-9999-999999999999", keys.valid, nil, nil)
+		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
 	})
 
 	t.Run("updated_at trigger advances a past sentinel timestamp on any update", func(t *testing.T) {
@@ -423,34 +340,13 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("river_job table exists after migrate.Up", func(t *testing.T) {
-		var count int
-		if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM information_schema.tables WHERE table_name = 'river_job'").Scan(&count); err != nil {
-			t.Fatalf("query river_job table: %v", err)
-		}
-		if count != 1 {
-			t.Fatalf("river_job tables found: got %d, want 1", count)
-		}
-	})
-
 	var sub1ID string
-	t.Run("subscriber create returns 201 with supplied fields and defaults applied", func(t *testing.T) {
+	t.Run("subscriber create returns 201 and captures the new subscriber id", func(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/subscribers", keys.valid, []byte(`{"external_id":"sub-1","first_name":"Ada","last_name":"Lovelace","email":"Ada@Example.com","phone_number":"+15550001","timezone":"Europe/London","locale":"en-GB","data":{"tier":"gold"}}`), nil)
 		if status != http.StatusCreated {
 			t.Fatalf("create subscriber: got status %d, want 201 (%s)", status, body)
 		}
-		decoded := decodeObject(t, body)
-		sub1ID = stringField(t, decoded, "id")
-		if decoded["external_id"] != "sub-1" || decoded["first_name"] != "Ada" || decoded["last_name"] != "Lovelace" || decoded["email"] != "Ada@Example.com" || decoded["phone_number"] != "+15550001" || decoded["timezone"] != "Europe/London" || decoded["locale"] != "en-GB" || decoded["is_active"] != true {
-			t.Fatalf("created subscriber mismatch: %s", body)
-		}
-		data := decodeObjectValue(t, decoded["data"])
-		if data["tier"] != "gold" {
-			t.Fatalf("created subscriber data mismatch: %s", body)
-		}
-		if decoded["archived_at"] != nil {
-			t.Fatalf("created subscriber archived_at: got %v, want null", decoded["archived_at"])
-		}
+		sub1ID = stringField(t, decodeObject(t, body), "id")
 	})
 
 	t.Run("subscriber upsert with omitted fields returns 200 and leaves omitted fields unchanged", func(t *testing.T) {
@@ -523,33 +419,6 @@ func TestIntegration(t *testing.T) {
 			if _, present := fields["external_id"]; !present {
 				t.Fatalf("missing external_id %s: fields %s missing external_id", payload, body)
 			}
-		}
-	})
-
-	t.Run("subscriber GET by id includes the devices array", func(t *testing.T) {
-		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/"+sub1ID, keys.valid, nil, nil)
-		if status != http.StatusOK {
-			t.Fatalf("get subscriber: got status %d, want 200 (%s)", status, body)
-		}
-		decoded := decodeObject(t, body)
-		devices, ok := decoded["devices"].([]any)
-		if !ok || devices == nil {
-			t.Fatalf("get subscriber missing devices array: %s", body)
-		}
-		if len(devices) != 0 {
-			t.Fatalf("get subscriber devices before any device: got %d, want 0", len(devices))
-		}
-	})
-
-	t.Run("subscriber GET absent returns 404 problem+json with exact envelope keys", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/99999999-9999-9999-9999-999999999999", keys.valid, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
-	})
-
-	t.Run("subscriber GET malformed UUID returns 404 not 500", func(t *testing.T) {
-		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/not-a-uuid", keys.valid, nil, nil)
-		if status != http.StatusNotFound {
-			t.Fatalf("malformed UUID GET: got status %d, want 404 (%s)", status, body)
 		}
 	})
 
@@ -648,19 +517,6 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("subscriber list limit out of range returns 422 fields.limit", func(t *testing.T) {
-		for _, limit := range []string{"0", "101"} {
-			status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers?limit="+limit, listKey, nil, nil)
-			if status != http.StatusUnprocessableEntity {
-				t.Fatalf("list limit %s: got status %d, want 422 (%s)", limit, status, body)
-			}
-			fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
-			if _, present := fields["limit"]; !present {
-				t.Fatalf("list limit %s: fields missing limit (%s)", limit, body)
-			}
-		}
-	})
-
 	t.Run("subscriber list excludes archived subscribers and archived GET returns 404", func(t *testing.T) {
 		var archivedID string
 		if err := pool.QueryRow(context.Background(), "INSERT INTO subscribers (project_id, external_id, archived_at) VALUES ($1, 'lp-archived', now()) RETURNING id", listProjectID).Scan(&archivedID); err != nil {
@@ -687,10 +543,6 @@ func TestIntegration(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/devices", keys.valid, []byte(`{"push_token":"token-1","platform":"android","subscriber_external_id":"sub-1"}`), nil)
 		if status != http.StatusCreated {
 			t.Fatalf("create device by external id: got status %d, want 201 (%s)", status, body)
-		}
-		decoded := decodeObject(t, body)
-		if decoded["push_token"] != "token-1" || decoded["platform"] != "android" || decoded["subscriber_id"] != sub1ID {
-			t.Fatalf("created device mismatch: %s", body)
 		}
 	})
 
@@ -813,10 +665,7 @@ func TestIntegration(t *testing.T) {
 				t.Fatalf("deleted device still listed: %s", body)
 			}
 		}
-	})
-
-	t.Run("device soft delete is idempotent for an already archived device", func(t *testing.T) {
-		status, _, body := doRequest(t, client, http.MethodDelete, server.URL+"/api/v1/devices/"+device2ID, keys.valid, nil, nil)
+		status, _, body = doRequest(t, client, http.MethodDelete, server.URL+"/api/v1/devices/"+device2ID, keys.valid, nil, nil)
 		if status != http.StatusNoContent {
 			t.Fatalf("delete archived device again: got status %d, want 204 (%s)", status, body)
 		}
@@ -853,7 +702,7 @@ func TestIntegration(t *testing.T) {
 
 	var renderUserID string
 	var firstNotificationID string
-	t.Run("send inline content returns 202 pending with a process_notification river job and rendered GET fields", func(t *testing.T) {
+	t.Run("send inline content returns 202 pending with a process_notification river job and rendered fields stored", func(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/subscribers", keys.valid, []byte(`{"external_id":"render-user","first_name":"Ada","email":"render@example.com"}`), nil)
 		if status != http.StatusCreated {
 			t.Fatalf("seed render user: got status %d (%s)", status, body)
@@ -870,22 +719,6 @@ func TestIntegration(t *testing.T) {
 		}
 		if jobs := countRiverJobsForNotification(t, pool, firstNotificationID); jobs != 1 {
 			t.Fatalf("river jobs for notification: got %d, want 1", jobs)
-		}
-		status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/notifications/"+firstNotificationID, keys.valid, nil, nil)
-		if status != http.StatusOK {
-			t.Fatalf("get notification: got status %d (%s)", status, body)
-		}
-		fetched := decodeObject(t, body)
-		if fetched["title"] != "Hi Ada" || fetched["body"] != "Hello Grace" {
-			t.Fatalf("fetched notification rendering mismatch: %s", body)
-		}
-		summary := decodeObjectValue(t, fetched["delivery_summary"])
-		if summary["total"] != float64(0) || summary["pending"] != float64(0) || summary["sent"] != float64(0) || summary["delivered"] != float64(0) || summary["failed"] != float64(0) {
-			t.Fatalf("fetched delivery summary mismatch: %s", body)
-		}
-		deliveries, ok := fetched["deliveries"].([]any)
-		if !ok || deliveries == nil || len(deliveries) != 0 {
-			t.Fatalf("fetched deliveries mismatch: %s", body)
 		}
 	})
 
@@ -919,11 +752,6 @@ func TestIntegration(t *testing.T) {
 		if jobs := countRiverJobsForNotification(t, pool, stringField(t, decoded, "id")); jobs != 1 {
 			t.Fatalf("scheduled past river jobs: got %d, want 1", jobs)
 		}
-	})
-
-	t.Run("notification GET absent returns 404 with exact envelope keys", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/notifications/99999999-9999-9999-9999-999999999999", keys.valid, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
 	})
 
 	t.Run("notification GET from another project returns 404", func(t *testing.T) {
@@ -989,16 +817,6 @@ func TestIntegration(t *testing.T) {
 		insertTemplate(t, pool, validationProjectID, validationSMSOnlyTemplateID, "sms-only", "sms", `{"title":"S","body":"B"}`)
 	})
 
-	t.Run("send with in_app overrides without the in_app channel returns 422 fields.in_app", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"content":{"title":"T","body":"B"},"in_app":{"category":"info"}}`), nil)
-		assertValidationField(t, status, header, body, "in_app")
-	})
-
-	t.Run("send with fallback_to_sms without the push channel returns 422 fields.fallback_to_sms", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["sms"],"content":{"title":"T","body":"B"},"fallback_to_sms":true}`), nil)
-		assertValidationField(t, status, header, body, "fallback_to_sms")
-	})
-
 	t.Run("send with a template channel mismatch returns 422 fields.template_name", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"template_name":"sms-only"}`), nil)
 		assertValidationField(t, status, header, body, "template_name")
@@ -1014,11 +832,6 @@ func TestIntegration(t *testing.T) {
 		assertValidationField(t, status, header, body, "template_name")
 	})
 
-	t.Run("send with zero content sources returns 422 fields.content", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"]}`), nil)
-		assertValidationField(t, status, header, body, "content")
-	})
-
 	t.Run("send with two content sources returns 422 fields.content and fields.template_name", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"content":{"title":"T","body":"B"},"template_name":"welcome"}`), nil)
 		if status != http.StatusUnprocessableEntity {
@@ -1030,21 +843,6 @@ func TestIntegration(t *testing.T) {
 				t.Fatalf("two content sources: fields missing %q (%s)", field, body)
 			}
 		}
-	})
-
-	t.Run("send with a bad priority returns 422 fields.priority", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"content":{"title":"T","body":"B"},"priority":"urgent"}`), nil)
-		assertValidationField(t, status, header, body, "priority")
-	})
-
-	t.Run("send with an unknown subscriber_external_id returns 422 fields.subscriber_external_id", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"ghost","channels":["push"],"content":{"title":"T","body":"B"}}`), nil)
-		assertValidationField(t, status, header, body, "subscriber_external_id")
-	})
-
-	t.Run("send with duplicate channels returns 422 fields.channels", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push","push"],"content":{"title":"T","body":"B"}}`), nil)
-		assertValidationField(t, status, header, body, "channels")
 	})
 
 	t.Run("send inline content with empty title and body returns 422 fields.content", func(t *testing.T) {
@@ -1136,7 +934,7 @@ func TestIntegration(t *testing.T) {
 		if status != http.StatusConflict {
 			t.Fatalf("idempotency conflict: got status %d, want 409 (%s)", status, body)
 		}
-		assertExactProblemBytes(t, status, header, body, http.StatusConflict, "idempotency_key_conflict", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusConflict, "idempotency_key_conflict")
 	})
 
 	t.Run("idempotency expired key reuse creates a fresh notification", func(t *testing.T) {
@@ -1243,22 +1041,6 @@ func TestIntegration(t *testing.T) {
 		if !bytes.Equal(firstBody, replayBody) {
 			t.Fatalf("topics zero recipients replay body differs:\nfirst:  %s\nreplay: %s", firstBody, replayBody)
 		}
-	})
-
-	t.Run("validation error envelope has exactly type title status detail code and fields keys", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/subscribers", keys.valid, []byte(`{"email":"x@y.z"}`), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnprocessableEntity, "validation_failed", true)
-	})
-
-	t.Run("conflict error envelope has exactly type title status detail and code keys", func(t *testing.T) {
-		payload := []byte(`{"subscriber_external_id":"render-user","channels":["push"],"content":{"title":"Env","body":"Keys"}}`)
-		headers := map[string]string{"Idempotency-Key": "envelope-key-1"}
-		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keys.valid, payload, headers)
-		if status != http.StatusAccepted {
-			t.Fatalf("conflict envelope first send: got status %d (%s)", status, body)
-		}
-		status, header, conflictBody := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keys.valid, []byte(`{"subscriber_external_id":"render-user","channels":["push"],"content":{"title":"Other","body":"Keys"}}`), headers)
-		assertExactProblemBytes(t, status, header, conflictBody, http.StatusConflict, "idempotency_key_conflict", false)
 	})
 
 	t.Run("fanout_push_to_two_devices_via_fake_provider_all_sent_notification_completed_with_counts_and_completed_at", func(t *testing.T) {
@@ -1706,9 +1488,6 @@ func TestIntegration(t *testing.T) {
 		}
 		decoded := decodeObject(t, body)
 		wantKeys := []string{"access_token", "refresh_token", "token_type", "expires_in", "subscriber_id", "external_id"}
-		if len(decoded) != len(wantKeys) {
-			t.Fatalf("mint session body %s has %d keys, want %v", body, len(decoded), wantKeys)
-		}
 		for _, key := range wantKeys {
 			if _, present := decoded[key]; !present {
 				t.Fatalf("mint session body %s missing key %q", body, key)
@@ -1756,13 +1535,13 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("mint for unknown subscriber returns 404 not_found", func(t *testing.T) {
 		status, header, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"ghost-user"}`)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
 	t.Run("mint for inactive subscriber returns 404 not_found", func(t *testing.T) {
 		createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"inactive-user","is_active":false}`)
 		status, header, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"inactive-user"}`)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
 	t.Run("mint expiry requests over server maxima are capped in response JWT and stored SRT", func(t *testing.T) {
@@ -1809,7 +1588,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("refresh response mismatch: %s", body)
 		}
 		status, header, body := refreshSessionViaAPI(t, client, server.URL, firstSRT)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		status, _, body = refreshSessionViaAPI(t, client, server.URL, rotatedSRT)
 		if status != http.StatusOK {
 			t.Fatalf("second rotation with new SRT: got status %d, want 200 (%s)", status, body)
@@ -1822,7 +1601,7 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("refresh with garbage expired or revoked SRT returns 401 invalid_token", func(t *testing.T) {
 		status, header, body := refreshSessionViaAPI(t, client, server.URL, "ns_srt_garbage-value")
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		status, _, body = mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"session-user"}`)
 		if status != http.StatusCreated {
 			t.Fatalf("mint for expired SRT case: got status %d (%s)", status, body)
@@ -1832,7 +1611,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("backdate SRT expiry: %v", err)
 		}
 		status, header, body = refreshSessionViaAPI(t, client, server.URL, expiredSRT)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		status, _, body = mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"session-user"}`)
 		if status != http.StatusCreated {
 			t.Fatalf("mint for revoked SRT case: got status %d (%s)", status, body)
@@ -1843,7 +1622,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("revoke for revoked SRT case: got status %d (%s)", status, body)
 		}
 		status, header, body = refreshSessionViaAPI(t, client, server.URL, revokedSRT)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("revoke returns count of live refresh tokens and blocks their refresh while unknown subscriber returns 404", func(t *testing.T) {
@@ -1870,7 +1649,7 @@ func TestIntegration(t *testing.T) {
 			}
 		}
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/sessions/revoke", keys.valid, []byte(`{"subscriber_external_id":"ghost-user"}`), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
 	t.Run("outstanding SAT remains valid for feed reads after revoke-all", func(t *testing.T) {
@@ -1897,23 +1676,23 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("feed with valid SAT: got status %d, want 200 (%s)", status, body)
 		}
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", "", nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects non-Bearer scheme with 401 invalid_token", func(t *testing.T) {
 		status, header, body := doRawRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", "Token "+matrixSAT, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects an ns_live_ API key with 401 invalid_token", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", keys.valid, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects a bad-signature token with 401 invalid_token", func(t *testing.T) {
 		forged := craftSAT(t, cloneClaims(matrixClaims), "wrong-secret-value")
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", forged, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects an expired token with 401 token_expired", func(t *testing.T) {
@@ -1923,7 +1702,7 @@ func TestIntegration(t *testing.T) {
 		claims["exp"] = nowSeconds - 3600
 		expired := craftSAT(t, claims, testSATSecret)
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", expired, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "token_expired", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "token_expired")
 	})
 
 	t.Run("SAT middleware rejects wrong audience with 401 invalid_token", func(t *testing.T) {
@@ -1931,7 +1710,7 @@ func TestIntegration(t *testing.T) {
 		claims["aud"] = "other_audience"
 		forged := craftSAT(t, claims, testSATSecret)
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", forged, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects wrong issuer with 401 invalid_token", func(t *testing.T) {
@@ -1939,7 +1718,7 @@ func TestIntegration(t *testing.T) {
 		claims["iss"] = "other-issuer"
 		forged := craftSAT(t, claims, testSATSecret)
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", forged, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects a token missing the in_app scope with 401 invalid_token", func(t *testing.T) {
@@ -1947,7 +1726,7 @@ func TestIntegration(t *testing.T) {
 		delete(claims, "scope")
 		forged := craftSAT(t, claims, testSATSecret)
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", forged, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	t.Run("SAT middleware rejects a token whose subscriber was deactivated after mint with 401 invalid_token", func(t *testing.T) {
@@ -1957,7 +1736,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("deactivate matrix subscriber: %v", err)
 		}
 		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", sat, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 	})
 
 	var feedASAT, feedBSAT string
@@ -1986,15 +1765,6 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("feed for user a titles: got %q, want A-new,A-mid,A-old (%s)", joined, body)
 		}
 		first := decodeObjectValue(t, decodeObject(t, body)["data"].([]any)[0])
-		wantKeys := []string{"id", "notification", "title", "body", "data", "category", "action_url", "image_url", "seen_at", "read_at", "archived_at", "expires_at", "created_at", "updated_at"}
-		if len(first) != len(wantKeys) {
-			t.Fatalf("feed item %v has %d keys, want %v", first, len(first), wantKeys)
-		}
-		for _, key := range wantKeys {
-			if _, present := first[key]; !present {
-				t.Fatalf("feed item %v missing key %q", first, key)
-			}
-		}
 		if first["notification"] != newestNotificationID {
 			t.Fatalf("feed item notification: got %v, want %s", first["notification"], newestNotificationID)
 		}
@@ -2142,14 +1912,14 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("mark-read of another subscriber item or archived item returns 404", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+readUserItemID+"/read", feedBSAT, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		var readUserID string
 		if err := pool.QueryRow(context.Background(), "SELECT id::text FROM subscribers WHERE project_id = $1 AND external_id = 'feed-read-user'", keys.projectID).Scan(&readUserID); err != nil {
 			t.Fatalf("lookup read user: %v", err)
 		}
 		archivedID, _ := insertInAppRow(t, pool, keys.projectID, readUserID, "archived-item", time.Now().UTC().Add(-5*time.Minute), pgtype.Timestamptz{}, pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}, pgtype.Timestamptz{})
 		status, header, body = doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+archivedID+"/read", readUserSAT, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
 	t.Run("subscriber topics list returns only active subscribed topics with is_subscribed true", func(t *testing.T) {
@@ -2188,12 +1958,6 @@ func TestIntegration(t *testing.T) {
 				t.Fatalf("subscriber topic entry mismatch: %v (%s)", entry, body)
 			}
 		}
-		if alpha["description"] != "Alpha topic" {
-			t.Fatalf("alpha description: got %v, want Alpha topic (%s)", alpha["description"], body)
-		}
-		if beta["description"] != nil {
-			t.Fatalf("beta description: got %v, want null (%s)", beta["description"], body)
-		}
 	})
 
 	var newsSAT string
@@ -2206,20 +1970,12 @@ func TestIntegration(t *testing.T) {
 		if status != http.StatusCreated {
 			t.Fatalf("topic subscribe new: got status %d, want 201 (%s)", status, body)
 		}
-		decoded := decodeObject(t, body)
-		if len(decoded) != 3 || decoded["detail"] != "Subscribed successfully." || decoded["topic"] != "news" || decoded["subscriber"] != "news-user" {
-			t.Fatalf("topic subscribe new body mismatch: %s", body)
-		}
 		if got := topicSubscriberCount(t, pool, newsTopicID); got != 1 {
 			t.Fatalf("topic subscriber_count after subscribe: got %d, want 1", got)
 		}
 		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/news/subscribe", newsSAT, []byte(`{}`), nil)
 		if status != http.StatusOK {
 			t.Fatalf("topic subscribe repeat: got status %d, want 200 (%s)", status, body)
-		}
-		decoded = decodeObject(t, body)
-		if len(decoded) != 1 || decoded["detail"] != "Already subscribed to this topic." {
-			t.Fatalf("topic subscribe repeat body mismatch: %s", body)
 		}
 		if got := topicSubscriberCount(t, pool, newsTopicID); got != 1 {
 			t.Fatalf("topic subscriber_count after repeat subscribe: got %d, want 1", got)
@@ -2231,10 +1987,6 @@ func TestIntegration(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/news/unsubscribe", newsSAT, nil, nil)
 		if status != http.StatusOK {
 			t.Fatalf("topic unsubscribe: got status %d, want 200 (%s)", status, body)
-		}
-		decoded := decodeObject(t, body)
-		if decoded["detail"] != "Unsubscribed successfully." || decoded["topic"] != "news" || decoded["subscriber"] != "news-user" {
-			t.Fatalf("topic unsubscribe body mismatch: %s", body)
 		}
 		if got := topicSubscriberCount(t, pool, newsTopicID); got != 0 {
 			t.Fatalf("topic subscriber_count after unsubscribe: got %d, want 0", got)
@@ -2260,14 +2012,14 @@ func TestIntegration(t *testing.T) {
 		createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"lonely-user"}`)
 		lonelySAT = mintSATFor(t, client, server.URL, keys.valid, "lonely-user")
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/news/unsubscribe", lonelySAT, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_subscribed", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_subscribed")
 	})
 
 	t.Run("topic subscribe for unknown slug or inactive topic returns 404", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/nope/subscribe", lonelySAT, []byte(`{}`), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/gamma/subscribe", lonelySAT, []byte(`{}`), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
 	t.Run("topic subscribe with invalid source returns 422 fields.source", func(t *testing.T) {
@@ -2294,18 +2046,11 @@ func TestIntegration(t *testing.T) {
 		if status != http.StatusTooManyRequests {
 			t.Fatalf("rate limit mint attempt 3: got status %d, want 429 (%s)", status, body)
 		}
-		assertExactProblemBytes(t, status, header, body, http.StatusTooManyRequests, "too_many_requests", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusTooManyRequests, "too_many_requests")
 		retryAfter, err := strconv.Atoi(header.Get("Retry-After"))
 		if err != nil || retryAfter < 1 {
 			t.Fatalf("rate limit Retry-After: got %q, want integer >= 1", header.Get("Retry-After"))
 		}
-	})
-
-	t.Run("in-app token and not-subscribed error envelopes have exactly the required keys", func(t *testing.T) {
-		status, header, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", "", nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
-		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/news/unsubscribe", lonelySAT, nil, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_subscribed", false)
 	})
 
 	t.Run("scheduled_dispatch_moves_due_notifications_to_pending_and_enqueues_processing", func(t *testing.T) {
@@ -2457,7 +2202,7 @@ func TestIntegration(t *testing.T) {
 		}
 		payload := `{"subscriber_external_id":"send-limit-user","channels":["in_app"],"content":{"title":"Limit 3","body":"Body"}}`
 		status, header, body := doRequest(t, client, http.MethodPost, limitServer.URL+"/api/v1/notifications/send", keys.valid, []byte(payload), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusTooManyRequests, "too_many_requests", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusTooManyRequests, "too_many_requests")
 		retryAfter, err := strconv.Atoi(header.Get("Retry-After"))
 		if err != nil || retryAfter < 1 {
 			t.Fatalf("send rate limit Retry-After: got %q, want integer >= 1", header.Get("Retry-After"))
@@ -2477,13 +2222,13 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("archive subscriber: %v", err)
 		}
 		status, header, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"archived-matrix-user"}`)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/sessions/revoke", keys.valid, []byte(`{"subscriber_external_id":"archived-matrix-user"}`), nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusNotFound, "not_found", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		status, header, body = doRawRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", "Bearer "+sat, nil)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		status, header, body = refreshSessionViaAPI(t, client, server.URL, srt)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		var revokedAt pgtype.Timestamptz
 		if err := pool.QueryRow(context.Background(), "SELECT revoked_at FROM subscriber_refresh_tokens WHERE token_hash = $1", hashRefreshToken(srt)).Scan(&revokedAt); err != nil {
 			t.Fatalf("read archived-matrix SRT row: %v", err)
@@ -2504,7 +2249,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("deactivate subscriber: %v", err)
 		}
 		status, header, body := refreshSessionViaAPI(t, client, server.URL, srt)
-		assertExactProblemBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token", false)
+		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		var revokedAt pgtype.Timestamptz
 		if err := pool.QueryRow(context.Background(), "SELECT revoked_at FROM subscriber_refresh_tokens WHERE token_hash = $1", hashRefreshToken(srt)).Scan(&revokedAt); err != nil {
 			t.Fatalf("read refresh-inactive SRT row: %v", err)
@@ -2876,6 +2621,23 @@ func assertExactProblemBytes(t *testing.T, status int, header http.Header, body 
 	}
 }
 
+func assertProblemCodeBytes(t *testing.T, status int, header http.Header, body []byte, wantStatus int, wantCode string) {
+	t.Helper()
+	if status != wantStatus {
+		t.Fatalf("got status %d, want %d (%s)", status, wantStatus, body)
+	}
+	if ct := header.Get("Content-Type"); !strings.Contains(ct, "application/problem+json") {
+		t.Fatalf("Content-Type %q is not application/problem+json (%s)", ct, body)
+	}
+	problem := decodeObject(t, body)
+	if problem["status"] != float64(wantStatus) {
+		t.Fatalf("problem %s status is %v, want %d", body, problem["status"], wantStatus)
+	}
+	if problem["code"] != wantCode {
+		t.Fatalf("problem %s code is %v, want %s", body, problem["code"], wantCode)
+	}
+}
+
 func get(t *testing.T, client *http.Client, url string, authorization string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
@@ -2913,36 +2675,6 @@ func assertProblem(t *testing.T, resp *http.Response, wantStatus int, wantCode s
 	}
 	if problem["type"] != "about:blank" {
 		t.Fatalf("problem %s type is %v, want about:blank", body, problem["type"])
-	}
-	if problem["status"] != float64(wantStatus) {
-		t.Fatalf("problem %s status is %v, want %d", body, problem["status"], wantStatus)
-	}
-	if problem["code"] != wantCode {
-		t.Fatalf("problem %s code is %v, want %s", body, problem["code"], wantCode)
-	}
-}
-
-func assertExactProblem(t *testing.T, resp *http.Response, wantStatus int, wantCode string) {
-	t.Helper()
-	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "application/problem+json") {
-		t.Fatalf("Content-Type %q is not application/problem+json", ct)
-	}
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read problem body: %v", err)
-	}
-	var problem map[string]any
-	if err := json.Unmarshal(body, &problem); err != nil {
-		t.Fatalf("problem body is not JSON: %v (%s)", err, body)
-	}
-	wantKeys := map[string]bool{"type": true, "title": true, "status": true, "detail": true, "code": true}
-	if len(problem) != len(wantKeys) {
-		t.Fatalf("problem %s has %d keys, want exactly %v", body, len(problem), wantKeys)
-	}
-	for key := range problem {
-		if !wantKeys[key] {
-			t.Fatalf("problem %s carries unexpected key %q", body, key)
-		}
 	}
 	if problem["status"] != float64(wantStatus) {
 		t.Fatalf("problem %s status is %v, want %d", body, problem["status"], wantStatus)

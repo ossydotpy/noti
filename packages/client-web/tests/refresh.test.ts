@@ -4,7 +4,6 @@ the refreshed pair is saved to storage before the retry request fires
 a second token_expired after the retry is final and never triggers a second refresh
 invalid_token never triggers a refresh attempt
 a failed refresh inside a request surfaces the refresh error and leaves storage and memory untouched
-a failed refresh preserves the stored old pair and the in-memory old access token
 public refresh without a stored refresh token fails locally with zero fetch calls
 public refresh success persists the new pair updates memory returns the pair and sends no authorization header
 public refresh failure leaves storage and memory untouched

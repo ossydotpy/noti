@@ -86,22 +86,6 @@ export function subscriberWire(overrides: Record<string, unknown> = {}): Record<
   };
 }
 
-export function deviceWire(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    id: "dev-1",
-    project_id: "proj-1",
-    subscriber_id: "sub-1",
-    push_token: "push-token-1",
-    platform: "ios",
-    failure_count: 2,
-    is_active: true,
-    archived_at: null,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-02T00:00:00Z",
-    ...overrides,
-  };
-}
-
 export function notificationWire(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "notif-1",
@@ -121,30 +105,6 @@ export function notificationWire(overrides: Record<string, unknown> = {}): Recor
     delivery_count: 2,
     success_count: 1,
     failure_count: 0,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-02T00:00:00Z",
-    ...overrides,
-  };
-}
-
-export function deliveryWire(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    id: "del-1",
-    project_id: "proj-1",
-    notification_id: "notif-1",
-    subscriber_id: "sub-1",
-    device_id: "dev-1",
-    channel: "push",
-    target_address: "push-token-1",
-    status: "sent",
-    provider_id: null,
-    provider_msg_id: "msg-1",
-    error_code: null,
-    error_message: null,
-    retry_count: 1,
-    sent_at: "2026-01-01T01:00:00Z",
-    delivered_at: null,
-    failed_at: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-02T00:00:00Z",
     ...overrides,

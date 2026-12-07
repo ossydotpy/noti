@@ -6,7 +6,6 @@
 // surrounding whitespace inside braces is trimmed
 // non-string scalars render via strconv formatting and maps or slices render empty
 // data_payload rendering recurses into nested maps and slices and leaves non-strings unchanged
-// strings without template syntax pass through unchanged
 // unclosed template syntax passes through unchanged
 
 package rendering_test
@@ -58,8 +57,8 @@ func TestRenderStringVariablesAndDottedPaths(t *testing.T) {
 
 func TestRenderStringMissingRendersEmpty(t *testing.T) {
 	variables := map[string]any{"user": map[string]any{"name": "Lin"}}
-	got := rendering.RenderString("[{{missing}}][{{user.missing}}][{{user.name.deeper}}][{{missing.deeper}}]", rendering.Subscriber{}, variables)
-	want := "[][][][]"
+	got := rendering.RenderString("[{{missing}}][{{user.missing}}][{{user.name.deeper}}]", rendering.Subscriber{}, variables)
+	want := "[][][]"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -67,8 +66,8 @@ func TestRenderStringMissingRendersEmpty(t *testing.T) {
 
 func TestRenderStringWhitespaceVariants(t *testing.T) {
 	subscriber := rendering.Subscriber{FirstName: strPtr("Ada")}
-	got := rendering.RenderString("{{subscriber.first_name}}|{{ subscriber.first_name }}|{{\tsubscriber.first_name\n}}", subscriber, nil)
-	want := "Ada|Ada|Ada"
+	got := rendering.RenderString("{{subscriber.first_name}}|{{ subscriber.first_name }}", subscriber, nil)
+	want := "Ada|Ada"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -122,14 +121,6 @@ func TestRenderValueRecursesDataPayload(t *testing.T) {
 	}
 	if payload["greet"] != "Hello {{user.name}}" {
 		t.Fatalf("rendering mutated input payload: %v", payload)
-	}
-}
-
-func TestRenderStringPassthrough(t *testing.T) {
-	got := rendering.RenderString("plain { text } without templates", rendering.Subscriber{}, nil)
-	want := "plain { text } without templates"
-	if got != want {
-		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

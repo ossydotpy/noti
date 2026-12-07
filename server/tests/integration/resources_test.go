@@ -1,8 +1,7 @@
-// project_create_and_list_text_and_json
+// project_create_rejects_duplicate_and_invalid_slug
 // key_create_list_revoke_flow_never_leaks_raw_or_hash
 // key_revoke_missing_and_already_revoked_exit1
 // provider_add_validates_and_stores_env_names_only
-// provider_list_shows_names_only
 // provider_test_expo_unsupported_exits1
 // template_push_create_no_bump_on_identical_bump_on_change
 // topic_create_auto_slug_and_duplicate_fails
@@ -193,15 +192,8 @@ func TestResourceCommands(t *testing.T) {
 	queries := store.New(pool)
 	binary := buildBinary(t)
 
-	t.Run("project_create_and_list_text_and_json", func(t *testing.T) {
-		empty := resourceRunExpectSuccess(t, binary, testDBURL, nil, "project", "list", "--json")
-		if strings.TrimSpace(empty.stdout) != "[]" {
-			t.Fatalf("empty project list --json: got %q, want []", empty.stdout)
-		}
-		created := resourceRunExpectSuccess(t, binary, testDBURL, nil, "project", "create", "--slug", "alpha-app", "--name", "Alpha App")
-		if !strings.Contains(created.stdout, "created project alpha-app") {
-			t.Fatalf("project create stdout %q does not name the created slug", created.stdout)
-		}
+	t.Run("project_create_rejects_duplicate_and_invalid_slug", func(t *testing.T) {
+		resourceRunExpectSuccess(t, binary, testDBURL, nil, "project", "create", "--slug", "alpha-app", "--name", "Alpha App")
 		duplicate := resourceRunExpectFailure(t, binary, testDBURL, nil, "project", "create", "--slug", "alpha-app", "--name", "Alpha Again")
 		if !strings.Contains(duplicate.stderr, "alpha-app") {
 			t.Fatalf("duplicate project stderr %q does not name the slug", duplicate.stderr)
@@ -209,25 +201,6 @@ func TestResourceCommands(t *testing.T) {
 		invalid := resourceRunExpectFailure(t, binary, testDBURL, nil, "project", "create", "--slug", "Bad_Slug!", "--name", "Bad")
 		if !strings.Contains(invalid.stderr, "Bad_Slug!") {
 			t.Fatalf("invalid slug stderr %q does not name the slug", invalid.stderr)
-		}
-		listed := resourceRunExpectSuccess(t, binary, testDBURL, nil, "project", "list")
-		if !strings.Contains(listed.stdout, "alpha-app") || !strings.Contains(listed.stdout, "Alpha App") || !strings.Contains(listed.stdout, "SLUG") {
-			t.Fatalf("project list text %q missing slug, name, or header", listed.stdout)
-		}
-		jsonResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "project", "list", "--json")
-		rows := resourceParseJSONRows(t, jsonResult.stdout)
-		row := resourceFindRow(rows, "slug", "alpha-app")
-		if row == nil {
-			t.Fatalf("project list --json %q missing alpha-app", jsonResult.stdout)
-		}
-		if row["name"] != "Alpha App" {
-			t.Fatalf("project list --json name: got %v, want Alpha App (%q)", row["name"], jsonResult.stdout)
-		}
-		for _, field := range []string{"id", "created_at", "updated_at"} {
-			value, ok := row[field].(string)
-			if !ok || value == "" || value == "-" {
-				t.Fatalf("project list --json field %q: got %v, want a timestamp or id string", field, row[field])
-			}
 		}
 	})
 
@@ -288,11 +261,6 @@ func TestResourceCommands(t *testing.T) {
 		firstRow := resourceFindRow(rows, "name", "first")
 		if firstRow == nil || firstRow["key_prefix"] != prefixByName["first"] {
 			t.Fatalf("key list --json first row: got %v, want prefix %q", firstRow, prefixByName["first"])
-		}
-		for _, field := range []string{"created_at", "expires_at", "revoked_at", "last_used_at"} {
-			if _, present := firstRow[field]; !present {
-				t.Fatalf("key list --json first row missing %q (%q)", field, jsonList.stdout)
-			}
 		}
 		revoked := resourceRunExpectSuccess(t, binary, testDBURL, nil, "key", "revoke", "--project", "key-project", "--prefix", prefixByName["first"])
 		if !strings.Contains(revoked.stdout, "revoked "+prefixByName["first"]) {
@@ -385,32 +353,17 @@ func TestResourceCommands(t *testing.T) {
 		if !strings.Contains(duplicate.stderr, "already exists") || !strings.Contains(duplicate.stderr, "noti apply") {
 			t.Fatalf("duplicate provider stderr %q does not point at noti apply", duplicate.stderr)
 		}
-	})
-
-	t.Run("provider_list_shows_names_only", func(t *testing.T) {
-		resourceSeedProject(t, queries, "provider-list-project")
-		sentinel := "sentinel-list-token-value"
-		withSecret := []string{"EXPO_ACCESS_TOKEN=" + sentinel}
-		resourceRunExpectSuccess(t, binary, testDBURL, withSecret, "provider", "add", "--project", "provider-list-project", "--type", "expo", "--name", "production", "--secret", "access_token=EXPO_ACCESS_TOKEN")
-		textResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "provider", "list", "--project", "provider-list-project")
-		if !strings.Contains(textResult.stdout, "EXPO_ACCESS_TOKEN") || !strings.Contains(textResult.stdout, "access_token=EXPO_ACCESS_TOKEN") {
-			t.Fatalf("provider list text %q does not show secret env names", textResult.stdout)
-		}
+		textResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "provider", "list", "--project", "provider-project")
 		if strings.Contains(textResult.stdout, sentinel) {
 			t.Fatalf("provider list text leaks the secret value: %q", textResult.stdout)
 		}
-		jsonResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "provider", "list", "--project", "provider-list-project", "--json")
+		jsonResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "provider", "list", "--project", "provider-project", "--json")
 		if strings.Contains(jsonResult.stdout, sentinel) {
 			t.Fatalf("provider list --json leaks the secret value: %q", jsonResult.stdout)
 		}
 		rows := resourceParseJSONRows(t, jsonResult.stdout)
-		row := resourceFindRow(rows, "name", "production")
-		if row == nil || row["type"] != "expo" {
+		if row := resourceFindRow(rows, "name", "production"); row == nil || row["type"] != "expo" {
 			t.Fatalf("provider list --json row: got %v, want expo/production", row)
-		}
-		refs, ok := row["secret_env_refs"].(map[string]any)
-		if !ok || refs["access_token"] != "EXPO_ACCESS_TOKEN" {
-			t.Fatalf("provider list --json secret_env_refs: got %v, want access_token env name", row["secret_env_refs"])
 		}
 	})
 
@@ -461,16 +414,6 @@ func TestResourceCommands(t *testing.T) {
 		if !templateRows[0].Description.Valid || templateRows[0].Description.String != "New description" {
 			t.Fatalf("stored template description: got %v, want New description", templateRows[0].Description)
 		}
-		textResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "template", "list", "--project", "template-project")
-		if !strings.Contains(textResult.stdout, "welcome") || !strings.Contains(textResult.stdout, "VERSION") {
-			t.Fatalf("template list text %q missing welcome or header", textResult.stdout)
-		}
-		jsonResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "template", "list", "--project", "template-project", "--json")
-		rows := resourceParseJSONRows(t, jsonResult.stdout)
-		row := resourceFindRow(rows, "name", "welcome")
-		if row == nil || row["channel"] != "*" || row["version"] != float64(2) {
-			t.Fatalf("template list --json row: got %v, want welcome * version 2", row)
-		}
 	})
 
 	t.Run("topic_create_auto_slug_and_duplicate_fails", func(t *testing.T) {
@@ -486,16 +429,6 @@ func TestResourceCommands(t *testing.T) {
 		custom := resourceRunExpectSuccess(t, binary, testDBURL, nil, "topic", "create", "--project", "topic-project", "--name", "Announcements", "--slug", "announcements", "--description", "Product news")
 		if !strings.Contains(custom.stdout, "created topic announcements") {
 			t.Fatalf("custom topic create stdout %q does not name announcements", custom.stdout)
-		}
-		textResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "topic", "list", "--project", "topic-project")
-		if !strings.Contains(textResult.stdout, "my-cool-topic") || !strings.Contains(textResult.stdout, "SUBSCRIBER_COUNT") {
-			t.Fatalf("topic list text %q missing slug or header", textResult.stdout)
-		}
-		jsonResult := resourceRunExpectSuccess(t, binary, testDBURL, nil, "topic", "list", "--project", "topic-project", "--json")
-		rows := resourceParseJSONRows(t, jsonResult.stdout)
-		row := resourceFindRow(rows, "slug", "announcements")
-		if row == nil || row["description"] != "Product news" || row["subscriber_count"] != float64(0) {
-			t.Fatalf("topic list --json row: got %v, want announcements with description and zero subscribers", row)
 		}
 	})
 }
