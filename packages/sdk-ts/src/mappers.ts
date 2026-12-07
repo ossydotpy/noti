@@ -136,7 +136,7 @@ export function notificationFromWire(wire: WireNotification): Notification {
   };
 }
 
-export function deliveryFromWire(wire: WireDelivery): Delivery {
+function deliveryFromWire(wire: WireDelivery): Delivery {
   return {
     id: wire.id,
     projectId: wire.project_id,

@@ -42,9 +42,9 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/devices",
 		Summary:     "Register a device",
 	}, func(ctx context.Context, input *createDeviceInput) (*createDeviceOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		body := input.Body
 		fields := map[string]string{}
@@ -64,7 +64,6 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 			return nil, newValidationProblem(fields)
 		}
 		var subscriber store.Subscriber
-		var err error
 		if hasExternalID {
 			subscriber, err = deps.Queries.GetSubscriberByExternalID(ctx, store.GetSubscriberByExternalIDParams{
 				ProjectID:  projectID,
@@ -105,15 +104,15 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/devices/{id}",
 		Summary:     "Delete a device",
 	}, func(ctx context.Context, input *deleteDeviceInput) (*deleteDeviceOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		deviceID, valid := parseUUID(input.ID)
 		if !valid {
 			return nil, newProblem(http.StatusNotFound, "device not found")
 		}
-		_, err := deps.Queries.SoftDeleteDevice(ctx, store.SoftDeleteDeviceParams{ID: deviceID, ProjectID: projectID})
+		_, err = deps.Queries.SoftDeleteDevice(ctx, store.SoftDeleteDeviceParams{ID: deviceID, ProjectID: projectID})
 		if err == nil {
 			return &deleteDeviceOutput{Status: http.StatusNoContent}, nil
 		}

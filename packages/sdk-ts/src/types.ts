@@ -10,7 +10,6 @@ export type WireListSubscribers = components["schemas"]["ListSubscribersBody"];
 export type WireTopicsSend = components["schemas"]["TopicsSendResponse"];
 export type WireSession = components["schemas"]["SessionResponseBody"];
 export type WireRevokeSession = components["schemas"]["RevokeSessionResponseBody"];
-export type WireProblem = components["schemas"]["Problem"];
 
 export interface Subscriber {
   id: string;

@@ -455,7 +455,7 @@ func mapFCMError(statusCode int, body []byte) Result {
 			}
 			return failedResult(mapping.code, message, mapping.retryable, mapping.deactivateDevice)
 		}
-		code := lowerCode(candidate)
+		code := strings.ToLower(candidate)
 		message := upstreamMessage
 		if message == "" {
 			message = code

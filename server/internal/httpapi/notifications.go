@@ -399,9 +399,9 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		Summary:       "Send a notification",
 		DefaultStatus: http.StatusAccepted,
 	}, func(ctx context.Context, input *sendInput) (*sendOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		validated, err := validateSendRequest(ctx, deps, projectID, input.Body, true)
 		if err != nil {
@@ -486,9 +486,9 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		Summary:       "Send a notification to a topic",
 		DefaultStatus: http.StatusAccepted,
 	}, func(ctx context.Context, input *topicSendInput) (*topicSendOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -677,9 +677,9 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/notifications/{id}",
 		Summary:     "Get a notification with deliveries",
 	}, func(ctx context.Context, input *getNotificationInput) (*getNotificationOutput, error) {
-		projectID, ok := ProjectIDFromContext(ctx)
-		if !ok {
-			return nil, newProblem(http.StatusInternalServerError, "project context missing")
+		projectID, err := projectIDOrProblem(ctx)
+		if err != nil {
+			return nil, err
 		}
 		notificationID, valid := parseUUID(input.ID)
 		if !valid {
