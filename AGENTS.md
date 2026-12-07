@@ -15,6 +15,10 @@ What you must NEVER do is patch around the wall to comply with my words: a flag,
 
 ## Coding rules
 
+### Write what is
+
+State positive facts and behavior. Define things by what they are ("serve applies migrations via `noti migrate` first"), not by what they are not ("serve never auto-migrates"). Reserve negation for guarantees and failure behavior, where the negative is itself the contract (a secret is absent from output; a bad key is rejected).
+
 ### No comments in code
 
 Do not write comments in source code (Go, SQL, TypeScript, tests — no `//`, `/* */`, `#`, or `--` commentary, with the single exception below). Comments are mostly used as escape hatches instead of implementing the right thing: if code needs a comment to explain what or why, the naming, structure, or design is wrong — fix that instead.
