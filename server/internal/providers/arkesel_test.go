@@ -1,5 +1,5 @@
 // provider identity is arkesel on sms with oracle default endpoints and a non-nil config schema
-// phone normalization strips spaces dashes and plus signs, converts a leading zero only when not already prefixed with 233, and otherwise adds no prefix
+// phone normalization strips whitespace dashes and plus signs, drops a stray zero before the 233 country code, converts a leading zero only when not already prefixed with 233, and otherwise adds no prefix
 // send payload carries trimmed sender, message, normalized recipients and sandbox on a POST with api-key and Accept headers
 // HTTP 200 returns sent with data[0].id as external id and an empty external id when the id field is absent
 // HTTP 200 with unparseable JSON is a terminal invalid-json-response
@@ -62,7 +62,7 @@ func TestArkeselProvider(t *testing.T) {
 		t.Fatalf("balance url: got %q", provider.BalanceURL)
 	}
 
-	t.Run("phone normalization strips spaces dashes and plus signs and converts a leading zero only when not already prefixed with 233", func(t *testing.T) {
+	t.Run("phone normalization strips whitespace dashes and plus signs and converts a leading zero only when not already prefixed with 233", func(t *testing.T) {
 		upstream := &recordingUpstream{statusCode: http.StatusOK, responseBody: `{"data":[{"id":"msg-1"}]}`}
 		server := httptest.NewServer(upstream)
 		defer server.Close()
@@ -75,6 +75,8 @@ func TestArkeselProvider(t *testing.T) {
 			{"0241234567", "233241234567"},
 			{"233241234567", "233241234567"},
 			{"241234567", "241234567"},
+			{"+\t0241234567", "233241234567"},
+			{"0233241234567", "233241234567"},
 		}
 		for _, tc := range cases {
 			got, err := testProvider.Send(context.Background(), arkeselMessageFor(tc.input), arkeselConfigJSON("MyApp", false), map[string]string{"api_key": arkeselTestAPIKey})

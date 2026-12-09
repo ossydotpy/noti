@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -82,9 +83,21 @@ type arkeselSendPayload struct {
 }
 
 func normalizeArkeselPhone(phone string) string {
-	cleaned := strings.NewReplacer(" ", "", "-", "", "+", "").Replace(strings.TrimSpace(phone))
-	if !strings.HasPrefix(cleaned, "233") && strings.HasPrefix(cleaned, "0") {
-		return "233" + cleaned[1:]
+	cleaned := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '-' || r == '+' {
+			return -1
+		}
+		return r
+	}, phone)
+	if strings.HasPrefix(cleaned, "233") {
+		return cleaned
+	}
+	if strings.HasPrefix(cleaned, "0") {
+		rest := cleaned[1:]
+		if strings.HasPrefix(rest, "233") {
+			return rest
+		}
+		return "233" + rest
 	}
 	return cleaned
 }
