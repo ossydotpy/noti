@@ -1,30 +1,39 @@
 # noti
 
-Headless notification service — push, SMS, and in-app — as one Go binary plus Postgres. Projects, API keys, providers, templates, and topics are managed through the API and the `noti` CLI (`noti.yaml`).
+Headless notification service — push, SMS, and in-app — as one Go binary backed by a Postgres database you provision. One instance serves many projects, managed through the API and the `noti` CLI (`noti.yaml`).
 
-One instance serves many projects. Every project-scoped row references its parents through composite `(project_id, parent_id)` foreign keys, so the database rejects any row that names another project's parent.
-
-Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). TypeScript SDKs: [`@noti/sdk`](./packages/sdk-ts/README.md) (server), [`@noti/client`](./packages/client-web/README.md) (browser/in-app), [`noti-sdk`](./sdk-python/README.md) (Python server). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), also served live at `GET /openapi.json`.
+Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). SDKs: [`@noti/sdk`](./packages/sdk-ts/README.md), [`@noti/client`](./packages/client-web/README.md), [`noti-sdk`](./sdk-python/README.md). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), served live at `GET /openapi.json`.
 
 ## Quickstart
 
-Requires Docker with Compose:
+Requires Docker and a Postgres reachable from inside the server container, addressed by a hostname that resolves there — your provider's host, or a container name on a shared Docker network.
 
 ```bash
+export NOTI_DATABASE_URL="postgres://noti:noti@<postgres-host>:5432/noti?sslmode=disable"
 export NOTI_SAT_SECRET="$(openssl rand -hex 32)"   # signing secret; keep it stable
 
-docker compose run --rm server migrate   # apply migrations first
-docker compose up -d                     # Postgres + server on :8080
-docker compose run --rm server init --project-slug my-app --project-name "My App"  # prints the API key once
+docker build -t noti ./server
+docker run --rm -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET noti migrate
+docker run -d --name noti -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET -p 8080:8080 noti serve
+docker run --rm -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET noti init --project-slug my-app --project-name "My App"  # prints the API key once
 ```
 
-For managing files on your host (`noti apply -f noti.yaml`, `status`, `doctor`, …), build the CLI locally instead: `cd server && go build -mod=vendor -o noti ./cmd/noti`, then set `NOTI_DATABASE_URL=postgres://noti:noti@127.0.0.1:5432/noti?sslmode=disable`.
-
-Send a notification (the `in_app` channel works with zero provider setup):
+No Postgres handy? Run one yourself on a shared network, point `NOTI_DATABASE_URL` at its container name, and add `--network noti-net` to the `docker run` commands above:
 
 ```bash
-export NOTI_API_KEY="ns_live_..."   # key printed by init
+docker network create noti-net
+docker run -d --name noti-postgres --network noti-net \
+  -e POSTGRES_USER=noti -e POSTGRES_PASSWORD=noti -e POSTGRES_DB=noti \
+  -p 127.0.0.1:5432:5432 -v noti_postgres_data:/var/lib/postgresql/data \
+  postgres:16-alpine
+export NOTI_DATABASE_URL="postgres://noti:noti@noti-postgres:5432/noti?sslmode=disable"
+```
 
+For host-side CLI work (`apply`, `status`, `doctor`), build locally (`cd server && go build -mod=vendor -o noti ./cmd/noti`) and use `NOTI_DATABASE_URL=postgres://noti:noti@127.0.0.1:5432/noti?sslmode=disable`.
+
+Send a notification with the key from `init` (the `in_app` channel needs no provider setup):
+
+```bash
 curl -s -X POST http://127.0.0.1:8080/api/v1/subscribers \
   -H "Authorization: Bearer $NOTI_API_KEY" -H "Content-Type: application/json" \
   -d '{"external_id": "user_123", "first_name": "Ada"}'
@@ -36,11 +45,11 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
 
 ## Configuration
 
-Server config is environment-only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN` limits, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30). Run `noti doctor` to validate the live configuration. Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
+Environment-only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30). `noti doctor` validates the live configuration. Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
 
 ## noti.yaml
 
-`noti apply -f noti.yaml` reconciles projects, providers, templates, and topics:
+`noti apply -f noti.yaml` reconciles projects, providers, templates, and topics. Quote braced references (`"${VAR}"`):
 
 ```yaml
 projects:
@@ -61,11 +70,9 @@ projects:
       - {name: Announcements, slug: announcements}
 ```
 
-Quote braced references (`"${VAR}"`); block style reads clearest. Referenced env vars are present wherever `apply` and `serve` run.
-
 ## Development
 
-Go is pinned to 1.26.11 in `server/go.mod` (toolchain auto-downloads); vendored dependencies make Docker builds network-independent. After any `go.mod` change, run `go mod tidy && go mod vendor` together.
+Go is pinned in `server/go.mod`; vendored dependencies make Docker builds network-independent. After any `go.mod` change, run `go mod tidy && go mod vendor` together.
 
 ```bash
 cd server && go build -mod=vendor ./... && go vet ./...
