@@ -237,7 +237,7 @@ def main():
         def apply_project():
             apply_path = state["workdir"] / "apply.yaml"
             apply_path.write_text(
-                "projects:\n  - slug: e2e\n    name: E2E\n    topics:\n      - name: Announcements\n        slug: announcements\n",
+                "projects:\n  - slug: e2e\n    name: E2E\n",
                 encoding="utf-8",
             )
             result = run_ok(
@@ -246,9 +246,19 @@ def main():
                 env=server_env,
             )
             output = f"{result.stdout}\n{result.stderr}"
-            assert_true("topic announcements: created" in output, f"apply output missing topic creation: {output.strip()!r}")
+            assert_true("project e2e: unchanged" in output, f"apply output missing project unchanged: {output.strip()!r}")
 
         step("apply", apply_project)
+
+        def create_topic():
+            topic_result = run_ok(
+                [str(state["binary"]), "topic", "create", "--project", "e2e", "--name", "Announcements", "--slug", "announcements"],
+                cwd=state["workdir"],
+                env=server_env,
+            )
+            assert_true("created topic announcements" in topic_result.stdout, f"topic create output missing created topic: {topic_result.stdout.strip()!r}")
+
+        step("topic-create", create_topic)
 
         def serve():
             log_file = open(state["temp_root"] / "serve.log", "w", encoding="utf-8")

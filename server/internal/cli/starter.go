@@ -12,8 +12,6 @@ type starterProject struct {
 	Slug      string            `yaml:"slug"`
 	Name      string            `yaml:"name"`
 	Providers []starterProvider `yaml:"providers"`
-	Templates []starterTemplate `yaml:"templates"`
-	Topics    []starterTopic    `yaml:"topics"`
 }
 
 type starterProvider struct {
@@ -22,17 +20,6 @@ type starterProvider struct {
 	Priority *int              `yaml:"priority"`
 	Config   map[string]any    `yaml:"config"`
 	Secrets  map[string]string `yaml:"secrets"`
-}
-
-type starterTemplate struct {
-	Name    string         `yaml:"name"`
-	Channel string         `yaml:"channel"`
-	Content map[string]any `yaml:"content"`
-}
-
-type starterTopic struct {
-	Name string `yaml:"name"`
-	Slug string `yaml:"slug"`
 }
 
 func starterYAML(slug string, name string) ([]byte, error) {
@@ -50,16 +37,6 @@ func starterYAML(slug string, name string) ([]byte, error) {
 						Config:   map[string]any{},
 						Secrets:  map[string]string{"access_token": "${EXPO_ACCESS_TOKEN}"},
 					},
-				},
-				Templates: []starterTemplate{
-					{
-						Name:    "welcome",
-						Channel: "*",
-						Content: map[string]any{"title": "Welcome", "body": "Hello"},
-					},
-				},
-				Topics: []starterTopic{
-					{Name: "Announcements", Slug: "announcements"},
 				},
 			},
 		},
