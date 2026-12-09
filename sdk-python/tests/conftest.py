@@ -106,22 +106,6 @@ def subscriber_wire(**overrides):
     return wire
 
 
-def device_wire(**overrides):
-    wire = {
-        "id": "dev-1",
-        "project_id": "proj-1",
-        "subscriber_id": "sub-1",
-        "push_token": "push-token-1",
-        "platform": "ios",
-        "failure_count": 0,
-        "is_active": True,
-        "created_at": "2026-01-01T00:00:00Z",
-        "updated_at": "2026-01-02T00:00:00Z",
-    }
-    wire.update(overrides)
-    return wire
-
-
 def notification_wire(**overrides):
     wire = {
         "id": "notif-1",
@@ -144,45 +128,6 @@ def notification_wire(**overrides):
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-02T00:00:00Z",
     }
-    wire.update(overrides)
-    return wire
-
-
-def delivery_wire(**overrides):
-    wire = {
-        "id": "del-1",
-        "project_id": "proj-1",
-        "notification_id": "notif-1",
-        "subscriber_id": "sub-1",
-        "device_id": None,
-        "channel": "in_app",
-        "target_address": None,
-        "status": "delivered",
-        "provider_id": None,
-        "provider_msg_id": None,
-        "error_code": None,
-        "error_message": None,
-        "retry_count": 0,
-        "sent_at": "2026-01-01T00:00:01Z",
-        "delivered_at": "2026-01-01T00:00:02Z",
-        "failed_at": None,
-        "created_at": "2026-01-01T00:00:00Z",
-        "updated_at": "2026-01-02T00:00:00Z",
-    }
-    wire.update(overrides)
-    return wire
-
-
-def notification_detail_wire(**overrides):
-    wire = notification_wire(status="completed")
-    wire["delivery_summary"] = {
-        "total": 1,
-        "pending": 0,
-        "sent": 0,
-        "delivered": 1,
-        "failed": 0,
-    }
-    wire["deliveries"] = [delivery_wire()]
     wire.update(overrides)
     return wire
 

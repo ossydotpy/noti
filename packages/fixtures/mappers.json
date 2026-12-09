@@ -1,0 +1,937 @@
+{
+  "cases": [
+    {
+      "name": "subscriber populated",
+      "mapper": "subscriber",
+      "wire": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "sub-1",
+        "projectId": "proj-1",
+        "externalId": "user_123",
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.test",
+        "phoneNumber": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "isActive": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "subscriber nulls",
+      "mapper": "subscriber",
+      "wire": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": null,
+        "last_name": null,
+        "email": null,
+        "phone_number": null,
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": null,
+        "is_active": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": null,
+        "last_name": null,
+        "email": null,
+        "phone_number": null,
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": null,
+        "is_active": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "sub-1",
+        "projectId": "proj-1",
+        "externalId": "user_123",
+        "firstName": null,
+        "lastName": null,
+        "email": null,
+        "phoneNumber": null,
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": null,
+        "isActive": false,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "subscriber detail populated",
+      "mapper": "subscriberDetail",
+      "wire": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "devices": [
+          {
+            "id": "dev-1",
+            "project_id": "proj-1",
+            "subscriber_id": "sub-1",
+            "push_token": "push-token-1",
+            "platform": "ios",
+            "is_active": true,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-02T00:00:00Z"
+          }
+        ]
+      },
+      "expected": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "devices": [
+          {
+            "id": "dev-1",
+            "project_id": "proj-1",
+            "subscriber_id": "sub-1",
+            "push_token": "push-token-1",
+            "platform": "ios",
+            "is_active": true,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-02T00:00:00Z"
+          }
+        ]
+      },
+      "expected_ts": {
+        "id": "sub-1",
+        "projectId": "proj-1",
+        "externalId": "user_123",
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.test",
+        "phoneNumber": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "isActive": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "devices": [
+          {
+            "id": "dev-1",
+            "projectId": "proj-1",
+            "subscriberId": "sub-1",
+            "pushToken": "push-token-1",
+            "platform": "ios",
+            "isActive": true,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-02T00:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscriber detail null devices",
+      "mapper": "subscriberDetail",
+      "wire": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "devices": null
+      },
+      "expected": {
+        "id": "sub-1",
+        "project_id": "proj-1",
+        "external_id": "user_123",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.test",
+        "phone_number": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "devices": []
+      },
+      "expected_ts": {
+        "id": "sub-1",
+        "projectId": "proj-1",
+        "externalId": "user_123",
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.test",
+        "phoneNumber": "+10000000000",
+        "timezone": "Europe/London",
+        "locale": "en-GB",
+        "data": {
+          "tier": "gold",
+          "nested_key": 1
+        },
+        "isActive": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "devices": []
+      }
+    },
+    {
+      "name": "device populated",
+      "mapper": "device",
+      "wire": {
+        "id": "dev-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "push_token": "push-token-1",
+        "platform": "ios",
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "id": "dev-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "push_token": "push-token-1",
+        "platform": "ios",
+        "is_active": true,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "dev-1",
+        "projectId": "proj-1",
+        "subscriberId": "sub-1",
+        "pushToken": "push-token-1",
+        "platform": "ios",
+        "isActive": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "notification populated",
+      "mapper": "notification",
+      "wire": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 2,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 2,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "notif-1",
+        "projectId": "proj-1",
+        "subscriberId": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "fallbackToSms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "dataPayload": {
+          "deep_flag": true
+        },
+        "imageUrl": null,
+        "templateId": null,
+        "scheduledAt": null,
+        "completedAt": null,
+        "deliveryCount": 2,
+        "successCount": 1,
+        "failureCount": 0,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "notification null channels",
+      "mapper": "notification",
+      "wire": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": null,
+        "priority": "normal",
+        "status": "pending",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 2,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [],
+        "priority": "normal",
+        "status": "pending",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 2,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "notif-1",
+        "projectId": "proj-1",
+        "subscriberId": "sub-1",
+        "channels": [],
+        "priority": "normal",
+        "status": "pending",
+        "fallbackToSms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "dataPayload": {
+          "deep_flag": true
+        },
+        "imageUrl": null,
+        "templateId": null,
+        "scheduledAt": null,
+        "completedAt": null,
+        "deliveryCount": 2,
+        "successCount": 1,
+        "failureCount": 0,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "name": "notification detail populated",
+      "mapper": "notificationDetail",
+      "wire": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 1,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "delivery_summary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": [
+          {
+            "id": "del-1",
+            "project_id": "proj-1",
+            "notification_id": "notif-1",
+            "subscriber_id": "sub-1",
+            "device_id": null,
+            "channel": "in_app",
+            "target_address": null,
+            "status": "delivered",
+            "provider_id": null,
+            "provider_msg_id": null,
+            "error_code": null,
+            "error_message": null,
+            "retry_count": 0,
+            "sent_at": "2026-01-01T00:00:01Z",
+            "delivered_at": "2026-01-01T00:00:02Z",
+            "failed_at": null,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-02T00:00:00Z"
+          }
+        ]
+      },
+      "expected": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 1,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "delivery_summary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": [
+          {
+            "id": "del-1",
+            "project_id": "proj-1",
+            "notification_id": "notif-1",
+            "subscriber_id": "sub-1",
+            "device_id": null,
+            "channel": "in_app",
+            "target_address": null,
+            "status": "delivered",
+            "provider_id": null,
+            "provider_msg_id": null,
+            "error_code": null,
+            "error_message": null,
+            "retry_count": 0,
+            "sent_at": "2026-01-01T00:00:01Z",
+            "delivered_at": "2026-01-01T00:00:02Z",
+            "failed_at": null,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-02T00:00:00Z"
+          }
+        ]
+      },
+      "expected_ts": {
+        "id": "notif-1",
+        "projectId": "proj-1",
+        "subscriberId": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallbackToSms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "dataPayload": {
+          "deep_flag": true
+        },
+        "imageUrl": null,
+        "templateId": null,
+        "scheduledAt": null,
+        "completedAt": null,
+        "deliveryCount": 1,
+        "successCount": 1,
+        "failureCount": 0,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "deliverySummary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": [
+          {
+            "id": "del-1",
+            "projectId": "proj-1",
+            "notificationId": "notif-1",
+            "subscriberId": "sub-1",
+            "deviceId": null,
+            "channel": "in_app",
+            "targetAddress": null,
+            "status": "delivered",
+            "providerId": null,
+            "providerMsgId": null,
+            "errorCode": null,
+            "errorMessage": null,
+            "retryCount": 0,
+            "sentAt": "2026-01-01T00:00:01Z",
+            "deliveredAt": "2026-01-01T00:00:02Z",
+            "failedAt": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-02T00:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "notification detail null deliveries",
+      "mapper": "notificationDetail",
+      "wire": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 1,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "delivery_summary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": null
+      },
+      "expected": {
+        "id": "notif-1",
+        "project_id": "proj-1",
+        "subscriber_id": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallback_to_sms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "data_payload": {
+          "deep_flag": true
+        },
+        "image_url": null,
+        "template_id": null,
+        "scheduled_at": null,
+        "completed_at": null,
+        "delivery_count": 1,
+        "success_count": 1,
+        "failure_count": 0,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "delivery_summary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": []
+      },
+      "expected_ts": {
+        "id": "notif-1",
+        "projectId": "proj-1",
+        "subscriberId": "sub-1",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "completed",
+        "fallbackToSms": false,
+        "title": "Hello",
+        "body": "Body text",
+        "dataPayload": {
+          "deep_flag": true
+        },
+        "imageUrl": null,
+        "templateId": null,
+        "scheduledAt": null,
+        "completedAt": null,
+        "deliveryCount": 1,
+        "successCount": 1,
+        "failureCount": 0,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "deliverySummary": {
+          "total": 1,
+          "pending": 0,
+          "sent": 0,
+          "delivered": 1,
+          "failed": 0
+        },
+        "deliveries": []
+      }
+    },
+    {
+      "name": "topic send populated",
+      "mapper": "topicSend",
+      "wire": {
+        "topic_slug": "announcements",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "subscriber_count": 3,
+        "notification_ids": [
+          "notif-1",
+          "notif-2"
+        ]
+      },
+      "expected": {
+        "topic_slug": "announcements",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "subscriber_count": 3,
+        "notification_ids": [
+          "notif-1",
+          "notif-2"
+        ]
+      },
+      "expected_ts": {
+        "topicSlug": "announcements",
+        "channels": [
+          "push",
+          "in_app"
+        ],
+        "subscriberCount": 3,
+        "notificationIds": [
+          "notif-1",
+          "notif-2"
+        ]
+      }
+    },
+    {
+      "name": "topic send null lists",
+      "mapper": "topicSend",
+      "wire": {
+        "topic_slug": "announcements",
+        "channels": null,
+        "subscriber_count": 3,
+        "notification_ids": null
+      },
+      "expected": {
+        "topic_slug": "announcements",
+        "channels": [],
+        "subscriber_count": 3,
+        "notification_ids": []
+      },
+      "expected_ts": {
+        "topicSlug": "announcements",
+        "channels": [],
+        "subscriberCount": 3,
+        "notificationIds": []
+      }
+    },
+    {
+      "name": "broadcast populated",
+      "mapper": "broadcast",
+      "wire": {
+        "id": "bc-1",
+        "project_id": "proj-1",
+        "audience_type": "all",
+        "channels": [
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "subscriber_count": 42,
+        "notifications_created": 0,
+        "scheduled_at": null,
+        "completed_at": null,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "id": "bc-1",
+        "project_id": "proj-1",
+        "audience_type": "all",
+        "channels": [
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "subscriber_count": 42,
+        "notifications_created": 0,
+        "scheduled_at": null,
+        "completed_at": null,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "bc-1",
+        "projectId": "proj-1",
+        "audienceType": "all",
+        "channels": [
+          "in_app"
+        ],
+        "priority": "normal",
+        "status": "pending",
+        "subscriberCount": 42,
+        "notificationsCreated": 0,
+        "scheduledAt": null,
+        "completedAt": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "broadcast null channels",
+      "mapper": "broadcast",
+      "wire": {
+        "id": "bc-1",
+        "project_id": "proj-1",
+        "audience_type": "all",
+        "channels": null,
+        "priority": "normal",
+        "status": "pending",
+        "subscriber_count": 42,
+        "notifications_created": 0,
+        "scheduled_at": null,
+        "completed_at": null,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      },
+      "expected": {
+        "id": "bc-1",
+        "project_id": "proj-1",
+        "audience_type": "all",
+        "channels": [],
+        "priority": "normal",
+        "status": "pending",
+        "subscriber_count": 42,
+        "notifications_created": 0,
+        "scheduled_at": null,
+        "completed_at": null,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      },
+      "expected_ts": {
+        "id": "bc-1",
+        "projectId": "proj-1",
+        "audienceType": "all",
+        "channels": [],
+        "priority": "normal",
+        "status": "pending",
+        "subscriberCount": 42,
+        "notificationsCreated": 0,
+        "scheduledAt": null,
+        "completedAt": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "session populated",
+      "mapper": "session",
+      "wire": {
+        "access_token": "access-1",
+        "refresh_token": "refresh-1",
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "subscriber_id": "sub-1",
+        "external_id": "user_123"
+      },
+      "expected": {
+        "access_token": "access-1",
+        "refresh_token": "refresh-1",
+        "token_type": "Bearer",
+        "expires_in": 3600,
+        "subscriber_id": "sub-1",
+        "external_id": "user_123"
+      },
+      "expected_ts": {
+        "accessToken": "access-1",
+        "refreshToken": "refresh-1",
+        "tokenType": "Bearer",
+        "expiresIn": 3600,
+        "subscriberId": "sub-1",
+        "externalId": "user_123"
+      }
+    },
+    {
+      "name": "revoke populated",
+      "mapper": "revoke",
+      "wire": {
+        "revoked_count": 2,
+        "subscriber_id": "sub-1",
+        "external_id": "user_123"
+      },
+      "expected": {
+        "revoked_count": 2,
+        "subscriber_id": "sub-1",
+        "external_id": "user_123"
+      },
+      "expected_ts": {
+        "revokedCount": 2,
+        "subscriberId": "sub-1",
+        "externalId": "user_123"
+      }
+    }
+  ]
+}
