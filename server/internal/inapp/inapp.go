@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -244,7 +245,11 @@ func (s *Service) VerifySAT(ctx context.Context, rawToken string) (Claims, store
 	if err != nil {
 		return Claims{}, store.Subscriber{}, ErrInvalidToken
 	}
-	if !subscriber.IsActive || subscriber.ArchivedAt.Valid {
+	var archivedAt *time.Time
+	if subscriber.ArchivedAt.Valid {
+		archivedAt = &subscriber.ArchivedAt.Time
+	}
+	if !lifecycle.SubscriberAccessAllowed(subscriber.IsActive, archivedAt) {
 		return Claims{}, store.Subscriber{}, ErrInvalidToken
 	}
 	audience := ""

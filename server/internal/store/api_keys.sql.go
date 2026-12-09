@@ -14,6 +14,7 @@ import (
 const countAPIKeysLive = `-- name: CountAPIKeysLive :one
 SELECT count(*)::int AS count FROM api_keys
 WHERE revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > now())
   AND ($1::uuid IS NULL OR project_id = $1::uuid)
 `
 

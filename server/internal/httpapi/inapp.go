@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ossydotpy/noti/server/internal/inapp"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -251,7 +252,7 @@ func sessionSubscriber(ctx context.Context, deps RouterDeps, projectID pgtype.UU
 		ProjectID:  projectID,
 		ExternalID: *externalID,
 	})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!subscriber.IsActive || subscriber.ArchivedAt.Valid)) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !lifecycle.SubscriberAccessAllowed(subscriber.IsActive, timestamptzToPtr(subscriber.ArchivedAt))) {
 		return store.Subscriber{}, newProblem(http.StatusNotFound, "subscriber not found")
 	}
 	if err != nil {

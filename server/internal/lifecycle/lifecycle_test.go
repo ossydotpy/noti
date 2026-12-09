@@ -24,6 +24,14 @@
 // an expired idempotency claim blocks reuse of its key
 // an in-progress idempotency claim is treated as completed
 // a completed idempotency claim with a mismatched hash is treated as in progress
+// an expired api key is reported live
+// a revoked api key is reported live
+// a revoked and expired api key is reported expired
+// an expired refresh token is reported active
+// a revoked refresh token is reported active
+// an inactive subscriber's access token verifies
+// an archived subscriber's access token verifies
+// an active subscriber is denied access
 package lifecycle
 
 import (
@@ -222,6 +230,80 @@ func TestIdempotencyClaimStateFor(t *testing.T) {
 			got := IdempotencyClaimStateFor(tc.exists, tc.storedHash, tc.requestHash, tc.responseStatusValid, tc.expiresAt, now)
 			if got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAPIKeyStateFor(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	cases := []struct {
+		name      string
+		revokedAt *time.Time
+		expiresAt *time.Time
+		want      APIKeyState
+	}{
+		{"no expiry is live", nil, nil, APIKeyLive},
+		{"future expiry is live", nil, &future, APIKeyLive},
+		{"past expiry is expired", nil, &past, APIKeyExpired},
+		{"expiry exactly now is expired", nil, &now, APIKeyExpired},
+		{"revoked is revoked", &past, nil, APIKeyRevoked},
+		{"revoked beats expired", &past, &past, APIKeyRevoked},
+		{"revoked beats future expiry", &past, &future, APIKeyRevoked},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := APIKeyStateFor(tc.revokedAt, tc.expiresAt, now); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRefreshTokenStateFor(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	cases := []struct {
+		name      string
+		revokedAt *time.Time
+		expiresAt *time.Time
+		want      RefreshTokenState
+	}{
+		{"future expiry is active", nil, &future, RefreshTokenActive},
+		{"past expiry is expired", nil, &past, RefreshTokenExpired},
+		{"expiry exactly now is expired", nil, &now, RefreshTokenExpired},
+		{"revoked is revoked", &past, &future, RefreshTokenRevoked},
+		{"revoked beats expired", &past, &past, RefreshTokenRevoked},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := RefreshTokenStateFor(tc.revokedAt, tc.expiresAt, now); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSubscriberAccessAllowed(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		isActive   bool
+		archivedAt *time.Time
+		want       bool
+	}{
+		{"active and unarchived is allowed", true, nil, true},
+		{"inactive is denied", false, nil, false},
+		{"archived is denied", true, &now, false},
+		{"inactive and archived is denied", false, &now, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SubscriberAccessAllowed(tc.isActive, tc.archivedAt); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
 	}
