@@ -19,6 +19,11 @@
 // an expired in-app notification is reported live
 // a read in-app notification is reported unread
 // an unseen in-app notification is reported read
+// an idempotency key reused with a different request hash is replayed instead of rejected
+// an idempotency key reused with the same request hash executes again instead of replaying
+// an expired idempotency claim blocks reuse of its key
+// an in-progress idempotency claim is treated as completed
+// a completed idempotency claim with a mismatched hash is treated as in progress
 package lifecycle
 
 import (
@@ -182,6 +187,40 @@ func TestInAppStateAt(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := InAppStateAt(tc.seenAt, tc.readAt, tc.archivedAt, tc.expiresAt, now); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIdempotencyClaimStateFor(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	cases := []struct {
+		name                string
+		exists              bool
+		storedHash          string
+		requestHash         string
+		responseStatusValid bool
+		expiresAt           *time.Time
+		want                IdempotencyClaimState
+	}{
+		{"absent claim", false, "", "", false, nil, IdempotencyAbsent},
+		{"absent claim ignores expiry", false, "a", "b", true, &past, IdempotencyAbsent},
+		{"matching completed claim", true, "h", "h", true, &future, IdempotencyCompleted},
+		{"matching in-progress claim", true, "h", "h", false, &future, IdempotencyInProgress},
+		{"mismatched hash is conflict", true, "a", "b", true, &future, IdempotencyConflict},
+		{"mismatched hash beats in-progress", true, "a", "b", false, &future, IdempotencyConflict},
+		{"expired claim", true, "h", "h", true, &past, IdempotencyExpired},
+		{"expired claim beats mismatch", true, "a", "b", true, &past, IdempotencyExpired},
+		{"expiry exactly now is expired", true, "h", "h", true, &now, IdempotencyExpired},
+		{"unset expiry never expires", true, "h", "h", true, nil, IdempotencyCompleted},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := IdempotencyClaimStateFor(tc.exists, tc.storedHash, tc.requestHash, tc.responseStatusValid, tc.expiresAt, now)
+			if got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})

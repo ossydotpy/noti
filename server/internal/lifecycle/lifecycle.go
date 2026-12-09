@@ -131,6 +131,32 @@ func FanOutComplete(batchLen int, batchSize int) bool {
 	return batchLen < batchSize
 }
 
+type IdempotencyClaimState string
+
+const (
+	IdempotencyAbsent     IdempotencyClaimState = "absent"
+	IdempotencyExpired    IdempotencyClaimState = "expired"
+	IdempotencyConflict   IdempotencyClaimState = "conflict"
+	IdempotencyInProgress IdempotencyClaimState = "in_progress"
+	IdempotencyCompleted  IdempotencyClaimState = "completed"
+)
+
+func IdempotencyClaimStateFor(exists bool, storedHash string, requestHash string, responseStatusValid bool, expiresAt *time.Time, now time.Time) IdempotencyClaimState {
+	if !exists {
+		return IdempotencyAbsent
+	}
+	if expiresAt != nil && !expiresAt.After(now) {
+		return IdempotencyExpired
+	}
+	if storedHash != requestHash {
+		return IdempotencyConflict
+	}
+	if !responseStatusValid {
+		return IdempotencyInProgress
+	}
+	return IdempotencyCompleted
+}
+
 type InAppState string
 
 const (
