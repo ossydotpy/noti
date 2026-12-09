@@ -157,6 +157,46 @@ func IdempotencyClaimStateFor(exists bool, storedHash string, requestHash string
 	return IdempotencyCompleted
 }
 
+type APIKeyState string
+
+const (
+	APIKeyLive    APIKeyState = "live"
+	APIKeyRevoked APIKeyState = "revoked"
+	APIKeyExpired APIKeyState = "expired"
+)
+
+func APIKeyStateFor(revokedAt *time.Time, expiresAt *time.Time, now time.Time) APIKeyState {
+	if revokedAt != nil {
+		return APIKeyRevoked
+	}
+	if expiresAt != nil && !expiresAt.After(now) {
+		return APIKeyExpired
+	}
+	return APIKeyLive
+}
+
+type RefreshTokenState string
+
+const (
+	RefreshTokenActive  RefreshTokenState = "active"
+	RefreshTokenRevoked RefreshTokenState = "revoked"
+	RefreshTokenExpired RefreshTokenState = "expired"
+)
+
+func RefreshTokenStateFor(revokedAt *time.Time, expiresAt *time.Time, now time.Time) RefreshTokenState {
+	if revokedAt != nil {
+		return RefreshTokenRevoked
+	}
+	if expiresAt != nil && !expiresAt.After(now) {
+		return RefreshTokenExpired
+	}
+	return RefreshTokenActive
+}
+
+func SubscriberAccessAllowed(isActive bool, archivedAt *time.Time) bool {
+	return isActive && archivedAt == nil
+}
+
 type InAppState string
 
 const (

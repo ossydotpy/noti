@@ -21,6 +21,7 @@ import (
 
 	"github.com/ossydotpy/noti/server/internal/apikey"
 	"github.com/ossydotpy/noti/server/internal/inapp"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/ratelimit"
 	"github.com/ossydotpy/noti/server/internal/store"
@@ -251,11 +252,19 @@ func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(ht
 				return
 			}
 			now := time.Now().UTC()
+			var revokedAt *time.Time
 			if row.RevokedAt.Valid {
+				revokedAt = &row.RevokedAt.Time
+			}
+			var expiresAt *time.Time
+			if row.ExpiresAt.Valid {
+				expiresAt = &row.ExpiresAt.Time
+			}
+			switch lifecycle.APIKeyStateFor(revokedAt, expiresAt, now) {
+			case lifecycle.APIKeyRevoked:
 				writeProblem(w, http.StatusUnauthorized, "API key revoked")
 				return
-			}
-			if row.ExpiresAt.Valid && !row.ExpiresAt.Time.After(now) {
+			case lifecycle.APIKeyExpired:
 				writeProblem(w, http.StatusUnauthorized, "API key expired")
 				return
 			}

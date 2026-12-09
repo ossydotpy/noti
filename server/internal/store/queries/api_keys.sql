@@ -27,6 +27,7 @@ WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id) AND revoked_at IS 
 -- name: CountAPIKeysLive :one
 SELECT count(*)::int AS count FROM api_keys
 WHERE revoked_at IS NULL
+  AND (expires_at IS NULL OR expires_at > now())
   AND (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id)::uuid);
 
 -- name: CountAPIKeysRevoked :one
