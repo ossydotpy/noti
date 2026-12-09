@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net/http"
 	"strings"
@@ -167,7 +168,7 @@ func parseArkeselSendResponse(body []byte) Result {
 			externalID = string(parsed.Data[0].ID)
 		}
 	}
-	return Result{Status: "sent", ExternalID: externalID}
+	return Result{Status: lifecycle.DeliverySent, ExternalID: externalID}
 }
 
 func parseArkeselErrorMessage(body []byte) string {

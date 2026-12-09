@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net"
 	"net/http"
@@ -80,7 +81,7 @@ var expoErrorMappings = map[string]expoErrorMapping{
 
 func failedResult(errorCode, errorMessage string, retryable, deactivateDevice bool) Result {
 	return Result{
-		Status:           "failed",
+		Status:           lifecycle.DeliveryFailed,
 		ErrorCode:        errorCode,
 		ErrorMessage:     errorMessage,
 		Retryable:        retryable,
@@ -240,15 +241,15 @@ func parseExpoResponse(body []byte) Result {
 			if ticket.Status == "error" {
 				return mapExpoError(ticket.Details.Error, ticket.Message)
 			}
-			return Result{Status: "sent", ExternalID: ticket.ID}
+			return Result{Status: lifecycle.DeliverySent, ExternalID: ticket.ID}
 		}
 		var tickets []expoTicket
 		if err := json.Unmarshal(parsed.Data, &tickets); err == nil && len(tickets) > 0 {
 			if tickets[0].Status == "error" {
 				return mapExpoError(tickets[0].Details.Error, tickets[0].Message)
 			}
-			return Result{Status: "sent", ExternalID: tickets[0].ID}
+			return Result{Status: lifecycle.DeliverySent, ExternalID: tickets[0].ID}
 		}
 	}
-	return Result{Status: "sent"}
+	return Result{Status: lifecycle.DeliverySent}
 }

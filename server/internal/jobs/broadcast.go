@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -44,7 +45,7 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 	if err != nil {
 		return err
 	}
-	if broadcast.Status == "completed" || broadcast.Status == "failed" || broadcast.Status == "cancelled" {
+	if lifecycle.BroadcastStatus(broadcast.Status).Terminal() {
 		return nil
 	}
 	now := time.Now().UTC()
@@ -82,11 +83,11 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 			createdDelta++
 		}
 	}
-	status := "fanning_out"
+	status := lifecycle.BroadcastFanningOut
 	var completedAt pgtype.Timestamptz
-	fanOutComplete := len(recipients) < broadcastBatchSize
+	fanOutComplete := lifecycle.FanOutComplete(len(recipients), broadcastBatchSize)
 	if fanOutComplete {
-		status = "completed"
+		status = lifecycle.BroadcastCompleted
 		completedAt = pgtype.Timestamptz{Time: now, Valid: true}
 	}
 	cursorCreatedAt := broadcast.CursorCreatedAt
@@ -97,7 +98,7 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 		cursorID = last.ID
 	}
 	if _, err := queries.UpdateBroadcastProgress(ctx, store.UpdateBroadcastProgressParams{
-		Status:           status,
+		Status:           string(status),
 		ExpectedCount:    expectedCount,
 		CreatedDelta:     createdDelta,
 		CursorCreatedAt:  cursorCreatedAt,
@@ -119,7 +120,7 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 
 func (w *BroadcastFanOutWorker) failBroadcast(ctx context.Context, queries *store.Queries, tx pgx.Tx, broadcast store.Broadcast, expectedCount int32, audienceCutoff pgtype.Timestamptz, now time.Time) error {
 	if _, err := queries.UpdateBroadcastProgress(ctx, store.UpdateBroadcastProgressParams{
-		Status:           "failed",
+		Status:           string(lifecycle.BroadcastFailed),
 		ExpectedCount:    expectedCount,
 		CreatedDelta:     0,
 		CursorCreatedAt:  broadcast.CursorCreatedAt,

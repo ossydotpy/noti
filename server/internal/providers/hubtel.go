@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net/http"
 	"net/url"
@@ -141,7 +142,7 @@ func (p *HubtelProvider) Send(ctx context.Context, msg Message, cfg json.RawMess
 		return failedResult("connection-error", "connection-error", true, false), nil
 	}
 	if response.StatusCode == http.StatusCreated {
-		return Result{Status: "sent"}, nil
+		return Result{Status: lifecycle.DeliverySent}, nil
 	}
 	redactedBody := redactSecrets(string(body), clientID, clientSecret, secrets["client_id"], secrets["client_secret"])
 	message := fmt.Sprintf("Hubtel error: %d %s", response.StatusCode, truncateHubtelBody(redactedBody))

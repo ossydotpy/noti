@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -39,13 +40,13 @@ func (w *ProcessNotificationWorker) process(ctx context.Context, args ProcessNot
 	if err != nil {
 		return err
 	}
-	if notification.Status != "pending" {
+	if !lifecycle.CanTransitionNotification(lifecycle.NotificationStatus(notification.Status), lifecycle.NotificationProcessing) {
 		return nil
 	}
 	if err := queries.SetNotificationProcessing(ctx, store.SetNotificationProcessingParams{ID: notification.ID, ProjectID: notification.ProjectID}); err != nil {
 		return err
 	}
-	notification.Status = "processing"
+	notification.Status = string(lifecycle.NotificationProcessing)
 	subscriber, err := queries.GetSubscriberByIDIncludingArchived(ctx, store.GetSubscriberByIDIncludingArchivedParams{ID: notification.SubscriberID, ProjectID: notification.ProjectID})
 	if err != nil {
 		return err
@@ -88,7 +89,7 @@ func (w *ProcessNotificationWorker) createInAppDeliveries(ctx context.Context, q
 		DeviceID:       pgtype.UUID{},
 		Channel:        "in_app",
 		TargetAddress:  pgtype.Text{},
-		Status:         "delivered",
+		Status:         string(lifecycle.DeliveryDelivered),
 		ProviderID:     pgtype.UUID{},
 		RetryCount:     0,
 		DeliveredAt:    now,
@@ -138,7 +139,7 @@ func (w *ProcessNotificationWorker) createPushDeliveries(ctx context.Context, qu
 			RetryCount:     0,
 		}
 		if !found {
-			params.Status = "failed"
+			params.Status = string(lifecycle.DeliveryFailed)
 			params.ErrorCode = validText(noProviderConfiguredCode)
 			params.ErrorMessage = validText(noProviderConfiguredCode)
 			params.FailedAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
@@ -147,7 +148,7 @@ func (w *ProcessNotificationWorker) createPushDeliveries(ctx context.Context, qu
 			}
 			continue
 		}
-		params.Status = "pending"
+		params.Status = string(lifecycle.DeliveryPending)
 		params.ProviderID = pgtype.UUID{Bytes: chosen.ID.Bytes, Valid: true}
 		created, err := queries.CreateDelivery(ctx, params)
 		if err != nil {
@@ -178,14 +179,14 @@ func (w *ProcessNotificationWorker) createSMSDelivery(ctx context.Context, queri
 		RetryCount:     0,
 	}
 	if !found {
-		params.Status = "failed"
+		params.Status = string(lifecycle.DeliveryFailed)
 		params.ErrorCode = validText(noProviderConfiguredCode)
 		params.ErrorMessage = validText(noProviderConfiguredCode)
 		params.FailedAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 		_, err := queries.CreateDelivery(ctx, params)
 		return err
 	}
-	params.Status = "pending"
+	params.Status = string(lifecycle.DeliveryPending)
 	params.ProviderID = pgtype.UUID{Bytes: chosen.ID.Bytes, Valid: true}
 	created, err := queries.CreateDelivery(ctx, params)
 	if err != nil {

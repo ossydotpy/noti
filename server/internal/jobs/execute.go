@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -29,7 +30,7 @@ func (w *ExecuteDeliveryWorker) Work(ctx context.Context, job *river.Job[Execute
 	if err != nil {
 		return err
 	}
-	if delivery.Status != "pending" {
+	if !lifecycle.DeliveryStatus(delivery.Status).Executable() {
 		return nil
 	}
 	notification, err := queries.GetNotificationByID(ctx, store.GetNotificationByIDParams{ID: delivery.NotificationID, ProjectID: projectID})
@@ -74,19 +75,20 @@ func (w *ExecuteDeliveryWorker) Work(ctx context.Context, job *river.Job[Execute
 		if ctx.Err() != nil {
 			return sendErr
 		}
-		result = providers.Result{Status: "failed", ErrorCode: "provider_error", ErrorMessage: "provider_error", Retryable: true}
+		result = providers.Result{Status: lifecycle.DeliveryFailed, ErrorCode: "provider_error", ErrorMessage: "provider_error", Retryable: true}
 	}
-	if result.Status == "sent" || result.Status == "delivered" {
+	switch lifecycle.DeliveryActionFor(result.Status, result.Retryable, delivery.RetryCount, maxDeliveryAttempts) {
+	case lifecycle.DeliveryActionSent:
 		return w.applySent(ctx, notification, delivery.ID, result)
-	}
-	if result.Retryable && delivery.RetryCount+1 < maxDeliveryAttempts {
+	case lifecycle.DeliveryActionRetry:
 		return w.applyRetryable(ctx, notification, delivery.ID, result)
+	default:
+		return w.applyTerminal(ctx, notification, delivery.ID, result)
 	}
-	return w.applyTerminal(ctx, notification, delivery.ID, result)
 }
 
 func terminalResult(code string) providers.Result {
-	return providers.Result{Status: "failed", ErrorCode: code, ErrorMessage: code}
+	return providers.Result{Status: lifecycle.DeliveryFailed, ErrorCode: code, ErrorMessage: code}
 }
 
 func (w *ExecuteDeliveryWorker) plainQueries() *store.Queries {
@@ -225,7 +227,7 @@ func (w *ExecuteDeliveryWorker) lockNotificationAndDelivery(ctx context.Context,
 	if err != nil {
 		return lockedNotification, store.Delivery{}, false, err
 	}
-	if delivery.Status != "pending" {
+	if !lifecycle.DeliveryStatus(delivery.Status).Executable() {
 		return lockedNotification, delivery, true, nil
 	}
 	return lockedNotification, delivery, false, nil

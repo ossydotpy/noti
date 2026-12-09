@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"math"
 	"net"
@@ -208,7 +209,7 @@ func (p *APNsProvider) Send(ctx context.Context, msg Message, cfg json.RawMessag
 		return failedResult("connection-error", "connection-error", true, false), nil
 	}
 	if response.StatusCode == http.StatusOK {
-		return Result{Status: "sent", ExternalID: response.Header.Get("apns-id")}, nil
+		return Result{Status: lifecycle.DeliverySent, ExternalID: response.Header.Get("apns-id")}, nil
 	}
 	return mapAPNsError(apnsFailureReason(body, response.StatusCode), response.StatusCode), nil
 }
