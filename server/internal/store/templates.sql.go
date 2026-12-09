@@ -21,7 +21,7 @@ VALUES (
     $5::jsonb,
     $6::jsonb
 )
-RETURNING id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description
+RETURNING id, project_id, name, channel, content, variables, version, created_at, updated_at, description
 `
 
 type CreateTemplateParams struct {
@@ -51,8 +51,6 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 		&i.Content,
 		&i.Variables,
 		&i.Version,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Description,
@@ -61,8 +59,8 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 }
 
 const getLatestTemplateByName = `-- name: GetLatestTemplateByName :one
-SELECT id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description FROM templates
-WHERE name = $1 AND project_id = $2 AND is_active = true AND archived_at IS NULL
+SELECT id, project_id, name, channel, content, variables, version, created_at, updated_at, description FROM templates
+WHERE name = $1 AND project_id = $2
 ORDER BY version DESC, created_at DESC
 LIMIT 1
 `
@@ -83,8 +81,6 @@ func (q *Queries) GetLatestTemplateByName(ctx context.Context, arg GetLatestTemp
 		&i.Content,
 		&i.Variables,
 		&i.Version,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Description,
@@ -93,8 +89,8 @@ func (q *Queries) GetLatestTemplateByName(ctx context.Context, arg GetLatestTemp
 }
 
 const getTemplateByIDForSend = `-- name: GetTemplateByIDForSend :one
-SELECT id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description FROM templates
-WHERE id = $1 AND project_id = $2 AND is_active = true AND archived_at IS NULL
+SELECT id, project_id, name, channel, content, variables, version, created_at, updated_at, description FROM templates
+WHERE id = $1 AND project_id = $2
 `
 
 type GetTemplateByIDForSendParams struct {
@@ -113,8 +109,6 @@ func (q *Queries) GetTemplateByIDForSend(ctx context.Context, arg GetTemplateByI
 		&i.Content,
 		&i.Variables,
 		&i.Version,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Description,
@@ -123,7 +117,7 @@ func (q *Queries) GetTemplateByIDForSend(ctx context.Context, arg GetTemplateByI
 }
 
 const listTemplatesByProject = `-- name: ListTemplatesByProject :many
-SELECT id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description FROM templates
+SELECT id, project_id, name, channel, content, variables, version, created_at, updated_at, description FROM templates
 WHERE project_id = $1
 ORDER BY name ASC, version DESC, created_at DESC
 `
@@ -145,8 +139,6 @@ func (q *Queries) ListTemplatesByProject(ctx context.Context, projectID pgtype.U
 			&i.Content,
 			&i.Variables,
 			&i.Version,
-			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Description,
@@ -165,7 +157,7 @@ const updateTemplateDescription = `-- name: UpdateTemplateDescription :one
 UPDATE templates
 SET description = $1::text
 WHERE id = $2 AND project_id = $3
-RETURNING id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description
+RETURNING id, project_id, name, channel, content, variables, version, created_at, updated_at, description
 `
 
 type UpdateTemplateDescriptionParams struct {
@@ -185,8 +177,6 @@ func (q *Queries) UpdateTemplateDescription(ctx context.Context, arg UpdateTempl
 		&i.Content,
 		&i.Variables,
 		&i.Version,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Description,
@@ -202,7 +192,7 @@ SET channel = $1,
     variables = $4::jsonb,
     version = version + 1
 WHERE id = $5 AND project_id = $6
-RETURNING id, project_id, name, channel, content, variables, version, is_active, archived_at, created_at, updated_at, description
+RETURNING id, project_id, name, channel, content, variables, version, created_at, updated_at, description
 `
 
 type UpdateTemplateVersionedParams struct {
@@ -232,8 +222,6 @@ func (q *Queries) UpdateTemplateVersioned(ctx context.Context, arg UpdateTemplat
 		&i.Content,
 		&i.Variables,
 		&i.Version,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Description,

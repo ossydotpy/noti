@@ -12,15 +12,14 @@ import (
 )
 
 const createTopic = `-- name: CreateTopic :one
-INSERT INTO topics (project_id, slug, name, description, is_active)
+INSERT INTO topics (project_id, slug, name, description)
 VALUES (
     $1,
     $2,
     $3,
-    $4::text,
-    $5
+    $4::text
 )
-RETURNING id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description
+RETURNING id, project_id, slug, name, subscriber_count, created_at, updated_at, description
 `
 
 type CreateTopicParams struct {
@@ -28,7 +27,6 @@ type CreateTopicParams struct {
 	Slug        string
 	Name        string
 	Description pgtype.Text
-	IsActive    bool
 }
 
 func (q *Queries) CreateTopic(ctx context.Context, arg CreateTopicParams) (Topic, error) {
@@ -37,7 +35,6 @@ func (q *Queries) CreateTopic(ctx context.Context, arg CreateTopicParams) (Topic
 		arg.Slug,
 		arg.Name,
 		arg.Description,
-		arg.IsActive,
 	)
 	var i Topic
 	err := row.Scan(
@@ -48,7 +45,6 @@ func (q *Queries) CreateTopic(ctx context.Context, arg CreateTopicParams) (Topic
 		&i.SubscriberCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IsActive,
 		&i.Description,
 	)
 	return i, err
@@ -103,35 +99,8 @@ func (q *Queries) CreateTopicSubscription(ctx context.Context, arg CreateTopicSu
 	return i, err
 }
 
-const getActiveTopicBySlug = `-- name: GetActiveTopicBySlug :one
-SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description FROM topics
-WHERE project_id = $1 AND slug = $2 AND is_active
-`
-
-type GetActiveTopicBySlugParams struct {
-	ProjectID pgtype.UUID
-	Slug      string
-}
-
-func (q *Queries) GetActiveTopicBySlug(ctx context.Context, arg GetActiveTopicBySlugParams) (Topic, error) {
-	row := q.db.QueryRow(ctx, getActiveTopicBySlug, arg.ProjectID, arg.Slug)
-	var i Topic
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.Slug,
-		&i.Name,
-		&i.SubscriberCount,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.IsActive,
-		&i.Description,
-	)
-	return i, err
-}
-
 const getTopicByNaturalKey = `-- name: GetTopicByNaturalKey :one
-SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description FROM topics
+SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, description FROM topics
 WHERE project_id = $1 AND slug = $2
 `
 
@@ -151,14 +120,13 @@ func (q *Queries) GetTopicByNaturalKey(ctx context.Context, arg GetTopicByNatura
 		&i.SubscriberCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IsActive,
 		&i.Description,
 	)
 	return i, err
 }
 
 const getTopicBySlug = `-- name: GetTopicBySlug :one
-SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description FROM topics
+SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, description FROM topics
 WHERE project_id = $1 AND slug = $2
 `
 
@@ -178,7 +146,6 @@ func (q *Queries) GetTopicBySlug(ctx context.Context, arg GetTopicBySlugParams) 
 		&i.SubscriberCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IsActive,
 		&i.Description,
 	)
 	return i, err
@@ -215,12 +182,11 @@ func (q *Queries) GetTopicSubscription(ctx context.Context, arg GetTopicSubscrip
 }
 
 const listSubscriberTopics = `-- name: ListSubscriberTopics :many
-SELECT t.id, t.project_id, t.slug, t.name, t.subscriber_count, t.created_at, t.updated_at, t.is_active, t.description FROM topics t
+SELECT t.id, t.project_id, t.slug, t.name, t.subscriber_count, t.created_at, t.updated_at, t.description FROM topics t
 JOIN topic_subscriptions ts ON ts.topic_id = t.id AND ts.project_id = t.project_id
 WHERE t.project_id = $1
   AND ts.subscriber_id = $2
   AND ts.unsubscribed_at IS NULL
-  AND t.is_active
   AND (NOT $3::boolean OR (t.created_at, t.id) < ($4::timestamptz, $5::uuid))
 ORDER BY t.created_at DESC, t.id DESC
 LIMIT $6::int
@@ -259,7 +225,6 @@ func (q *Queries) ListSubscriberTopics(ctx context.Context, arg ListSubscriberTo
 			&i.SubscriberCount,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.IsActive,
 			&i.Description,
 		); err != nil {
 			return nil, err
@@ -273,12 +238,11 @@ func (q *Queries) ListSubscriberTopics(ctx context.Context, arg ListSubscriberTo
 }
 
 const listTopicRecipients = `-- name: ListTopicRecipients :many
-SELECT s.id, s.project_id, s.external_id, s.email, s.email_verified_at, s.phone_number, s.phone_verified_at, s.timezone, s.locale, s.data, s.is_active, s.archived_at, s.created_at, s.updated_at, s.first_name, s.last_name FROM topic_subscriptions ts
+SELECT s.id, s.project_id, s.external_id, s.email, s.phone_number, s.timezone, s.locale, s.data, s.is_active, s.created_at, s.updated_at, s.first_name, s.last_name FROM topic_subscriptions ts
 JOIN subscribers s ON s.id = ts.subscriber_id
 WHERE ts.project_id = $1
   AND ts.topic_id = $2
   AND ts.unsubscribed_at IS NULL
-  AND s.archived_at IS NULL
   AND s.is_active
 ORDER BY s.created_at ASC, s.id ASC
 `
@@ -302,14 +266,11 @@ func (q *Queries) ListTopicRecipients(ctx context.Context, arg ListTopicRecipien
 			&i.ProjectID,
 			&i.ExternalID,
 			&i.Email,
-			&i.EmailVerifiedAt,
 			&i.PhoneNumber,
-			&i.PhoneVerifiedAt,
 			&i.Timezone,
 			&i.Locale,
 			&i.Data,
 			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstName,
@@ -326,7 +287,7 @@ func (q *Queries) ListTopicRecipients(ctx context.Context, arg ListTopicRecipien
 }
 
 const listTopicsByProject = `-- name: ListTopicsByProject :many
-SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description FROM topics
+SELECT id, project_id, slug, name, subscriber_count, created_at, updated_at, description FROM topics
 WHERE project_id = $1
 ORDER BY slug ASC
 `
@@ -348,7 +309,6 @@ func (q *Queries) ListTopicsByProject(ctx context.Context, projectID pgtype.UUID
 			&i.SubscriberCount,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.IsActive,
 			&i.Description,
 		); err != nil {
 			return nil, err
@@ -450,46 +410,6 @@ func (q *Queries) UnsubscribeTopicSubscription(ctx context.Context, arg Unsubscr
 		&i.UpdatedAt,
 		&i.Source,
 		&i.Metadata,
-	)
-	return i, err
-}
-
-const updateTopicByNaturalKey = `-- name: UpdateTopicByNaturalKey :one
-UPDATE topics
-SET name = $1,
-    description = $2::text,
-    is_active = $3
-WHERE project_id = $4 AND slug = $5
-RETURNING id, project_id, slug, name, subscriber_count, created_at, updated_at, is_active, description
-`
-
-type UpdateTopicByNaturalKeyParams struct {
-	Name        string
-	Description pgtype.Text
-	IsActive    bool
-	ProjectID   pgtype.UUID
-	Slug        string
-}
-
-func (q *Queries) UpdateTopicByNaturalKey(ctx context.Context, arg UpdateTopicByNaturalKeyParams) (Topic, error) {
-	row := q.db.QueryRow(ctx, updateTopicByNaturalKey,
-		arg.Name,
-		arg.Description,
-		arg.IsActive,
-		arg.ProjectID,
-		arg.Slug,
-	)
-	var i Topic
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.Slug,
-		&i.Name,
-		&i.SubscriberCount,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.IsActive,
-		&i.Description,
 	)
 	return i, err
 }

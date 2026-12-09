@@ -187,10 +187,9 @@ type providerJSONRow struct {
 }
 
 type templateJSONRow struct {
-	Name     string `json:"name"`
-	Channel  string `json:"channel"`
-	Version  int32  `json:"version"`
-	IsActive bool   `json:"is_active"`
+	Name    string `json:"name"`
+	Channel string `json:"channel"`
+	Version int32  `json:"version"`
 }
 
 type topicJSONRow struct {
@@ -198,7 +197,6 @@ type topicJSONRow struct {
 	Name            string  `json:"name"`
 	Slug            string  `json:"slug"`
 	Description     *string `json:"description"`
-	IsActive        bool    `json:"is_active"`
 	SubscriberCount int32   `json:"subscriber_count"`
 	CreatedAt       *string `json:"created_at"`
 	UpdatedAt       *string `json:"updated_at"`
@@ -970,10 +968,9 @@ func runTemplateList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 		rows := []templateJSONRow{}
 		for _, templateRow := range latest {
 			rows = append(rows, templateJSONRow{
-				Name:     templateRow.Name,
-				Channel:  templateRow.Channel,
-				Version:  templateRow.Version,
-				IsActive: templateRow.IsActive,
+				Name:    templateRow.Name,
+				Channel: templateRow.Channel,
+				Version: templateRow.Version,
 			})
 		}
 		return writeResourceJSON(cmd.OutOrStdout(), rows)
@@ -984,10 +981,9 @@ func runTemplateList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 			templateRow.Name,
 			templateRow.Channel,
 			strconv.FormatInt(int64(templateRow.Version), 10),
-			strconv.FormatBool(templateRow.IsActive),
 		})
 	}
-	return writeResourceTable(cmd.OutOrStdout(), []string{"NAME", "CHANNEL", "VERSION", "ACTIVE"}, rows)
+	return writeResourceTable(cmd.OutOrStdout(), []string{"NAME", "CHANNEL", "VERSION"}, rows)
 }
 
 func NewTopicCmd() *cobra.Command {
@@ -1081,7 +1077,6 @@ func runTopicCreate(cmd *cobra.Command, projectSlug string, name string, slug st
 		Slug:        topicSlug,
 		Name:        name,
 		Description: descriptionText,
-		IsActive:    true,
 	}); err != nil {
 		return fmt.Errorf("create topic with slug %q in project %q: %w", topicSlug, projectSlug, err)
 	}
@@ -1111,7 +1106,6 @@ func runTopicList(cmd *cobra.Command, projectSlug string, asJSON bool) error {
 				Name:            topicRow.Name,
 				Slug:            topicRow.Slug,
 				Description:     resourceTextPtr(topicRow.Description),
-				IsActive:        topicRow.IsActive,
 				SubscriberCount: topicRow.SubscriberCount,
 				CreatedAt:       formatResourceJSONTimestamp(topicRow.CreatedAt),
 				UpdatedAt:       formatResourceJSONTimestamp(topicRow.UpdatedAt),
@@ -1124,9 +1118,8 @@ func runTopicList(cmd *cobra.Command, projectSlug string, asJSON bool) error {
 		rows = append(rows, []string{
 			topicRow.Name,
 			topicRow.Slug,
-			strconv.FormatBool(topicRow.IsActive),
 			strconv.FormatInt(int64(topicRow.SubscriberCount), 10),
 		})
 	}
-	return writeResourceTable(cmd.OutOrStdout(), []string{"NAME", "SLUG", "ACTIVE", "SUBSCRIBER_COUNT"}, rows)
+	return writeResourceTable(cmd.OutOrStdout(), []string{"NAME", "SLUG", "SUBSCRIBER_COUNT"}, rows)
 }

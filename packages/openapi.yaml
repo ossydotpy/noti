@@ -226,17 +226,9 @@ components:
     DeviceResponse:
       additionalProperties: false
       properties:
-        archived_at:
-          format: date-time
-          type:
-            - string
-            - 'null'
         created_at:
           format: date-time
           type: string
-        failure_count:
-          format: int32
-          type: integer
         id:
           type: string
         is_active:
@@ -258,9 +250,7 @@ components:
         - subscriber_id
         - push_token
         - platform
-        - failure_count
         - is_active
-        - archived_at
         - created_at
         - updated_at
       type: object
@@ -704,11 +694,6 @@ components:
     SubscriberDetailResponse:
       additionalProperties: false
       properties:
-        archived_at:
-          format: date-time
-          type:
-            - string
-            - 'null'
         created_at:
           format: date-time
           type: string
@@ -763,18 +748,12 @@ components:
         - locale
         - data
         - is_active
-        - archived_at
         - created_at
         - updated_at
       type: object
     SubscriberResponse:
       additionalProperties: false
       properties:
-        archived_at:
-          format: date-time
-          type:
-            - string
-            - 'null'
         created_at:
           format: date-time
           type: string
@@ -822,7 +801,6 @@ components:
         - locale
         - data
         - is_active
-        - archived_at
         - created_at
         - updated_at
       type: object
@@ -838,8 +816,6 @@ components:
             - 'null'
         id:
           type: string
-        is_active:
-          type: boolean
         is_subscribed:
           type: boolean
         name:
@@ -857,7 +833,6 @@ components:
         - name
         - slug
         - description
-        - is_active
         - subscriber_count
         - is_subscribed
         - created_at

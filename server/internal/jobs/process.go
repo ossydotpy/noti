@@ -47,7 +47,7 @@ func (w *ProcessNotificationWorker) process(ctx context.Context, args ProcessNot
 		return err
 	}
 	notification.Status = string(lifecycle.NotificationProcessing)
-	subscriber, err := queries.GetSubscriberByIDIncludingArchived(ctx, store.GetSubscriberByIDIncludingArchivedParams{ID: notification.SubscriberID, ProjectID: notification.ProjectID})
+	subscriber, err := queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{ID: notification.SubscriberID, ProjectID: notification.ProjectID})
 	if err != nil {
 		return err
 	}

@@ -8,13 +8,8 @@ JOIN subscribers s ON s.id = ts.subscriber_id
 WHERE ts.project_id = sqlc.arg(project_id)
   AND ts.topic_id = sqlc.arg(topic_id)
   AND ts.unsubscribed_at IS NULL
-  AND s.archived_at IS NULL
   AND s.is_active
 ORDER BY s.created_at ASC, s.id ASC;
-
--- name: GetActiveTopicBySlug :one
-SELECT * FROM topics
-WHERE project_id = sqlc.arg(project_id) AND slug = sqlc.arg(slug) AND is_active;
 
 -- name: ListSubscriberTopics :many
 SELECT t.* FROM topics t
@@ -22,7 +17,6 @@ JOIN topic_subscriptions ts ON ts.topic_id = t.id AND ts.project_id = t.project_
 WHERE t.project_id = sqlc.arg(project_id)
   AND ts.subscriber_id = sqlc.arg(subscriber_id)
   AND ts.unsubscribed_at IS NULL
-  AND t.is_active
   AND (NOT sqlc.arg(has_cursor)::boolean OR (t.created_at, t.id) < (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY t.created_at DESC, t.id DESC
 LIMIT sqlc.arg(limit_count)::int;
@@ -77,22 +71,13 @@ SELECT * FROM topics
 WHERE project_id = sqlc.arg(project_id) AND slug = sqlc.arg(slug);
 
 -- name: CreateTopic :one
-INSERT INTO topics (project_id, slug, name, description, is_active)
+INSERT INTO topics (project_id, slug, name, description)
 VALUES (
     sqlc.arg(project_id),
     sqlc.arg(slug),
     sqlc.arg(name),
-    sqlc.narg(description)::text,
-    sqlc.arg(is_active)
+    sqlc.narg(description)::text
 )
-RETURNING *;
-
--- name: UpdateTopicByNaturalKey :one
-UPDATE topics
-SET name = sqlc.arg(name),
-    description = sqlc.narg(description)::text,
-    is_active = sqlc.arg(is_active)
-WHERE project_id = sqlc.arg(project_id) AND slug = sqlc.arg(slug)
 RETURNING *;
 
 -- name: ListTopicsByProject :many

@@ -25,7 +25,6 @@ export interface Subscriber {
   locale: string;
   data: unknown;
   isActive: boolean;
-  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,9 +60,7 @@ export interface Device {
   subscriberId: string;
   pushToken: string;
   platform: string;
-  failureCount: number;
   isActive: boolean;
-  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

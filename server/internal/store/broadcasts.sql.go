@@ -62,13 +62,12 @@ func (q *Queries) CancelBroadcast(ctx context.Context, arg CancelBroadcastParams
 const countBroadcastRecipientsAll = `-- name: CountBroadcastRecipientsAll :one
 SELECT count(*)::int AS count FROM subscribers s
 WHERE s.project_id = $1
-  AND s.archived_at IS NULL
   AND s.is_active
   AND ($2::timestamptz IS NULL OR s.created_at <= $2::timestamptz)
   AND (
     $3::boolean
     OR ($4::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
-    OR ($5::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active AND d.archived_at IS NULL))
+    OR ($5::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
   )
 `
 
@@ -290,15 +289,14 @@ func (q *Queries) GetBroadcastByIDForUpdate(ctx context.Context, arg GetBroadcas
 }
 
 const listBroadcastRecipientsAllBatch = `-- name: ListBroadcastRecipientsAllBatch :many
-SELECT s.id, s.project_id, s.external_id, s.email, s.email_verified_at, s.phone_number, s.phone_verified_at, s.timezone, s.locale, s.data, s.is_active, s.archived_at, s.created_at, s.updated_at, s.first_name, s.last_name FROM subscribers s
+SELECT s.id, s.project_id, s.external_id, s.email, s.phone_number, s.timezone, s.locale, s.data, s.is_active, s.created_at, s.updated_at, s.first_name, s.last_name FROM subscribers s
 WHERE s.project_id = $1
-  AND s.archived_at IS NULL
   AND s.is_active
   AND s.created_at <= $2::timestamptz
   AND (
     $3::boolean
     OR ($4::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
-    OR ($5::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active AND d.archived_at IS NULL))
+    OR ($5::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
   )
   AND (NOT $6::boolean OR (s.created_at, s.id) > ($7::timestamptz, $8::uuid))
 ORDER BY s.created_at ASC, s.id ASC
@@ -341,14 +339,11 @@ func (q *Queries) ListBroadcastRecipientsAllBatch(ctx context.Context, arg ListB
 			&i.ProjectID,
 			&i.ExternalID,
 			&i.Email,
-			&i.EmailVerifiedAt,
 			&i.PhoneNumber,
-			&i.PhoneVerifiedAt,
 			&i.Timezone,
 			&i.Locale,
 			&i.Data,
 			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstName,

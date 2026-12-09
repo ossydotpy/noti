@@ -64,7 +64,6 @@ type SubscriberTopicItem struct {
 	Name            string    `json:"name"`
 	Slug            string    `json:"slug"`
 	Description     *string   `json:"description"`
-	IsActive        bool      `json:"is_active"`
 	SubscriberCount int       `json:"subscriber_count"`
 	IsSubscribed    bool      `json:"is_subscribed"`
 	CreatedAt       time.Time `json:"created_at"`
@@ -248,11 +247,11 @@ func sessionSubscriber(ctx context.Context, deps RouterDeps, projectID pgtype.UU
 			"subscriber_external_id": "subscriber_external_id is required",
 		})
 	}
-	subscriber, err := deps.Queries.GetSubscriberByExternalIDIncludingArchived(ctx, store.GetSubscriberByExternalIDIncludingArchivedParams{
+	subscriber, err := deps.Queries.GetSubscriberByExternalID(ctx, store.GetSubscriberByExternalIDParams{
 		ProjectID:  projectID,
 		ExternalID: *externalID,
 	})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !lifecycle.SubscriberAccessAllowed(subscriber.IsActive, timestamptzToPtr(subscriber.ArchivedAt))) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !lifecycle.SubscriberAccessAllowed(subscriber.IsActive)) {
 		return store.Subscriber{}, newProblem(http.StatusNotFound, "subscriber not found")
 	}
 	if err != nil {
@@ -286,7 +285,6 @@ func subscriberTopicToResponse(topic store.Topic) SubscriberTopicItem {
 		Name:            topic.Name,
 		Slug:            topic.Slug,
 		Description:     textToPtr(topic.Description),
-		IsActive:        topic.IsActive,
 		SubscriberCount: int(topic.SubscriberCount),
 		IsSubscribed:    true,
 		CreatedAt:       topic.CreatedAt.Time,
@@ -570,7 +568,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		if len(metadata) == 0 {
 			metadata = []byte("{}")
 		}
-		topic, err := deps.Queries.GetActiveTopicBySlug(ctx, store.GetActiveTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
+		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, newProblem(http.StatusNotFound, "topic not found")
 		}
@@ -646,7 +644,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		if err != nil {
 			return nil, err
 		}
-		topic, err := deps.Queries.GetActiveTopicBySlug(ctx, store.GetActiveTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
+		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, newProblem(http.StatusNotFound, "topic not found")
 		}

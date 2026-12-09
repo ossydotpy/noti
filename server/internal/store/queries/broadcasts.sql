@@ -49,25 +49,23 @@ FOR UPDATE;
 -- name: CountBroadcastRecipientsAll :one
 SELECT count(*)::int AS count FROM subscribers s
 WHERE s.project_id = sqlc.arg(project_id)
-  AND s.archived_at IS NULL
   AND s.is_active
   AND (sqlc.narg(audience_cutoff_at)::timestamptz IS NULL OR s.created_at <= sqlc.narg(audience_cutoff_at)::timestamptz)
   AND (
     sqlc.arg(has_in_app)::boolean
     OR (sqlc.arg(has_sms)::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
-    OR (sqlc.arg(has_push)::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active AND d.archived_at IS NULL))
+    OR (sqlc.arg(has_push)::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
   );
 
 -- name: ListBroadcastRecipientsAllBatch :many
 SELECT s.* FROM subscribers s
 WHERE s.project_id = sqlc.arg(project_id)
-  AND s.archived_at IS NULL
   AND s.is_active
   AND s.created_at <= sqlc.arg(audience_cutoff_at)::timestamptz
   AND (
     sqlc.arg(has_in_app)::boolean
     OR (sqlc.arg(has_sms)::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
-    OR (sqlc.arg(has_push)::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active AND d.archived_at IS NULL))
+    OR (sqlc.arg(has_push)::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
   )
   AND (NOT sqlc.arg(has_cursor)::boolean OR (s.created_at, s.id) > (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY s.created_at ASC, s.id ASC

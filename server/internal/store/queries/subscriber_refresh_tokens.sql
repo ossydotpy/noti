@@ -27,7 +27,6 @@ WHERE token_hash = sqlc.arg(token_hash)
       WHERE s.id = subscriber_refresh_tokens.subscriber_id
         AND s.project_id = subscriber_refresh_tokens.project_id
         AND s.is_active
-        AND s.archived_at IS NULL
   )
 RETURNING *;
 

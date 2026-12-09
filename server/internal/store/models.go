@@ -76,9 +76,7 @@ type Device struct {
 	SubscriberID pgtype.UUID
 	PushToken    string
 	Platform     string
-	FailureCount int32
 	IsActive     bool
-	ArchivedAt   pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }
@@ -170,22 +168,19 @@ type RiverJob struct {
 }
 
 type Subscriber struct {
-	ID              pgtype.UUID
-	ProjectID       pgtype.UUID
-	ExternalID      string
-	Email           pgtype.Text
-	EmailVerifiedAt pgtype.Timestamptz
-	PhoneNumber     pgtype.Text
-	PhoneVerifiedAt pgtype.Timestamptz
-	Timezone        string
-	Locale          string
-	Data            []byte
-	IsActive        bool
-	ArchivedAt      pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	FirstName       pgtype.Text
-	LastName        pgtype.Text
+	ID          pgtype.UUID
+	ProjectID   pgtype.UUID
+	ExternalID  string
+	Email       pgtype.Text
+	PhoneNumber pgtype.Text
+	Timezone    string
+	Locale      string
+	Data        []byte
+	IsActive    bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	FirstName   pgtype.Text
+	LastName    pgtype.Text
 }
 
 type SubscriberRefreshToken struct {
@@ -209,8 +204,6 @@ type Template struct {
 	Content     []byte
 	Variables   []byte
 	Version     int32
-	IsActive    bool
-	ArchivedAt  pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	Description pgtype.Text
@@ -224,7 +217,6 @@ type Topic struct {
 	SubscriberCount int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
-	IsActive        bool
 	Description     pgtype.Text
 }
 

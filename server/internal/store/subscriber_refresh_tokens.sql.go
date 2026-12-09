@@ -95,7 +95,6 @@ WHERE token_hash = $2
       WHERE s.id = subscriber_refresh_tokens.subscriber_id
         AND s.project_id = subscriber_refresh_tokens.project_id
         AND s.is_active
-        AND s.archived_at IS NULL
   )
 RETURNING id, project_id, subscriber_id, token_hash, expires_at, revoked_at, last_used_at, metadata, created_at, updated_at
 `

@@ -193,8 +193,8 @@ func RefreshTokenStateFor(revokedAt *time.Time, expiresAt *time.Time, now time.T
 	return RefreshTokenActive
 }
 
-func SubscriberAccessAllowed(isActive bool, archivedAt *time.Time) bool {
-	return isActive && archivedAt == nil
+func SubscriberAccessAllowed(isActive bool) bool {
+	return isActive
 }
 
 type InAppState string

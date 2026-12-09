@@ -25,7 +25,6 @@ export interface TopicEntry {
   name: string
   slug: string
   description: string | null
-  isActive: boolean
   subscriberCount: number
   isSubscribed: boolean
   createdAt: string
@@ -71,7 +70,6 @@ interface TopicWire {
   name: string
   slug: string
   description: string | null
-  is_active: boolean
   subscriber_count: number
   is_subscribed: boolean
   created_at: string
@@ -181,7 +179,6 @@ function mapTopicEntry(wire: TopicWire): TopicEntry {
     name: wire.name,
     slug: wire.slug,
     description: wire.description ?? null,
-    isActive: wire.is_active,
     subscriberCount: wire.subscriber_count,
     isSubscribed: wire.is_subscribed,
     createdAt: wire.created_at,

@@ -30,7 +30,6 @@
 // an expired refresh token is reported active
 // a revoked refresh token is reported active
 // an inactive subscriber's access token verifies
-// an archived subscriber's access token verifies
 // an active subscriber is denied access
 package lifecycle
 
@@ -288,21 +287,17 @@ func TestRefreshTokenStateFor(t *testing.T) {
 }
 
 func TestSubscriberAccessAllowed(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
-		name       string
-		isActive   bool
-		archivedAt *time.Time
-		want       bool
+		name     string
+		isActive bool
+		want     bool
 	}{
-		{"active and unarchived is allowed", true, nil, true},
-		{"inactive is denied", false, nil, false},
-		{"archived is denied", true, &now, false},
-		{"inactive and archived is denied", false, &now, false},
+		{"active subscriber is allowed", true, true},
+		{"inactive subscriber is denied", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := SubscriberAccessAllowed(tc.isActive, tc.archivedAt); got != tc.want {
+			if got := SubscriberAccessAllowed(tc.isActive); got != tc.want {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})

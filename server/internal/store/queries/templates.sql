@@ -1,10 +1,10 @@
 -- name: GetTemplateByIDForSend :one
 SELECT * FROM templates
-WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id) AND is_active = true AND archived_at IS NULL;
+WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id);
 
 -- name: GetLatestTemplateByName :one
 SELECT * FROM templates
-WHERE name = sqlc.arg(name) AND project_id = sqlc.arg(project_id) AND is_active = true AND archived_at IS NULL
+WHERE name = sqlc.arg(name) AND project_id = sqlc.arg(project_id)
 ORDER BY version DESC, created_at DESC
 LIMIT 1;
 

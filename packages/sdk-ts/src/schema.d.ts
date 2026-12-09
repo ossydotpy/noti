@@ -424,11 +424,7 @@ export interface components {
         };
         DeviceResponse: {
             /** Format: date-time */
-            archived_at: string | null;
-            /** Format: date-time */
             created_at: string;
-            /** Format: int32 */
-            failure_count: number;
             id: string;
             is_active: boolean;
             platform: string;
@@ -603,8 +599,6 @@ export interface components {
         };
         SubscriberDetailResponse: {
             /** Format: date-time */
-            archived_at: string | null;
-            /** Format: date-time */
             created_at: string;
             data: unknown;
             devices: components["schemas"]["DeviceResponse"][] | null;
@@ -622,8 +616,6 @@ export interface components {
             updated_at: string;
         };
         SubscriberResponse: {
-            /** Format: date-time */
-            archived_at: string | null;
             /** Format: date-time */
             created_at: string;
             data: unknown;
@@ -645,7 +637,6 @@ export interface components {
             created_at: string;
             description: string | null;
             id: string;
-            is_active: boolean;
             is_subscribed: boolean;
             name: string;
             slug: string;

@@ -18,7 +18,7 @@
 // cross-project child row referencing another project's parent is rejected by composite FK
 // subscriber list cursor pagination returns two pages with no overlap and null next_cursor at the end
 // subscriber list filters are case-insensitive exact matches on external_id email and phone_number
-// subscriber list excludes archived subscribers and archived GET returns 404
+// subscriber list includes inactive subscribers and inactive GET returns 200
 // device create by subscriber_external_id returns 201
 // device create by subscriber_id returns 201
 // device create with neither subscriber reference returns 422 naming both fields
@@ -52,7 +52,7 @@
 // topics send creates one pending notification per active recipient with jobs enqueued
 // topics send with an unknown slug returns 404
 // topics send with zero recipients returns 202 with empty notification_ids and replays byte-identically
-// broadcast to all creates one rendered notification per active non-archived subscriber and completes
+// broadcast to all creates one rendered notification per active subscriber and completes
 // broadcast fanout re-run after completion creates no duplicate notifications
 // broadcast create idempotency replay returns the same broadcast and conflict on a different body
 // broadcast scheduled in the future enqueues a scheduled fanout job with no notifications yet
@@ -106,11 +106,11 @@
 // mark-read sets read_at and seen_at idempotently preserving first timestamps
 // mark-read of another subscriber item or archived item returns 404
 // same external_id in two projects: SAT feeds disjoint, cross-project mark-read and topic subscribe return 404
-// subscriber topics list returns only active subscribed topics with is_subscribed true
+// subscriber topics list returns subscribed topics with is_subscribed true
 // topic subscribe new returns 201 with count incremented and repeat returns 200 already subscribed detail with count unchanged
 // topic unsubscribe returns 200 with count decremented and re-subscribe reactivates with count incremented
 // topic unsubscribe when not subscribed returns 404 not_subscribed
-// topic subscribe for unknown slug or inactive topic returns 404
+// topic subscribe for unknown slug returns 404
 // topic subscribe with invalid source returns 422 fields.source
 // mint rate limit returns 429 too_many_requests with Retry-After after bucket exhausted
 // scheduled_dispatch_moves_due_notifications_to_pending_and_enqueues_processing
@@ -118,7 +118,7 @@
 // in_app_archiver_archives_expired_and_stale_rows_only
 // idempotency_cleanup_deletes_only_expired_keys
 // send_rate_limit_returns_429_with_retry_after_after_injected_budget_exhausted
-// archived_subscriber_matrix
+// inactive_subscriber_matrix
 // refresh_for_inactive_subscriber_returns_401_and_does_not_rotate
 // sat_jti_present_and_same_second_mints_differ
 // serve fails fast when NOTI_DATABASE_URL is unset
@@ -453,7 +453,7 @@ func TestIntegration(t *testing.T) {
 		subBID := createSubscriberViaAPI(t, client, server.URL, keyB, `{"external_id":"fk-user"}`)
 		subAUUID := mustParseTestUUID(t, subAID)
 		subBUUID := mustParseTestUUID(t, subBID)
-		topicBID := insertTopicRow(t, pool, projectBID, "fk-news", "FK News", pgtype.Text{}, true)
+		topicBID := insertTopicRow(t, pool, projectBID, "fk-news", "FK News", pgtype.Text{})
 		insertTemplate(t, pool, projectBID, "55555555-5555-5555-5555-555555555555", "fk-welcome", "*", `{}`)
 		notificationBID := insertNotificationRow(t, pool, projectBID, subBID)
 		expectFKViolation := func(label string, sql string, args ...any) {
@@ -567,24 +567,22 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("subscriber list excludes archived subscribers and archived GET returns 404", func(t *testing.T) {
-		var archivedID string
-		if err := pool.QueryRow(context.Background(), "INSERT INTO subscribers (project_id, external_id, archived_at) VALUES ($1, 'lp-archived', now()) RETURNING id", listProjectID).Scan(&archivedID); err != nil {
-			if err := pool.QueryRow(context.Background(), "SELECT id::text FROM subscribers WHERE project_id = $1 AND external_id = 'lp-archived'", listProjectID).Scan(&archivedID); err != nil {
-				t.Fatalf("seed archived subscriber: %v", err)
-			}
+	t.Run("subscriber list includes inactive subscribers and inactive GET returns 200", func(t *testing.T) {
+		var inactiveID string
+		if err := pool.QueryRow(context.Background(), "INSERT INTO subscribers (project_id, external_id, is_active) VALUES ($1, 'lp-inactive', false) RETURNING id::text", listProjectID).Scan(&inactiveID); err != nil {
+			t.Fatalf("seed inactive subscriber: %v", err)
 		}
-		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers?external_id=lp-archived", listKey, nil, nil)
+		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers?external_id=lp-inactive", listKey, nil, nil)
 		if status != http.StatusOK {
-			t.Fatalf("list archived filter: got status %d (%s)", status, body)
+			t.Fatalf("list inactive filter: got status %d (%s)", status, body)
 		}
 		data, ok := decodeObject(t, body)["data"].([]any)
-		if !ok || len(data) != 0 {
-			t.Fatalf("archived subscriber listed: %v", decodeObject(t, body)["data"])
+		if !ok || len(data) != 1 {
+			t.Fatalf("inactive subscriber not listed: %v", decodeObject(t, body)["data"])
 		}
-		status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/"+archivedID, listKey, nil, nil)
-		if status != http.StatusNotFound {
-			t.Fatalf("archived GET: got status %d, want 404 (%s)", status, body)
+		status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/subscribers/"+inactiveID, listKey, nil, nil)
+		if status != http.StatusOK {
+			t.Fatalf("inactive GET: got status %d, want 200 (%s)", status, body)
 		}
 	})
 
@@ -745,7 +743,7 @@ func TestIntegration(t *testing.T) {
 		if stringField(t, decoded, "id") != device2ID {
 			t.Fatalf("re-registered token id: got %q, want original %q (%s)", decoded["id"], device2ID, body)
 		}
-		if decoded["is_active"] != true || decoded["archived_at"] != nil || decoded["platform"] != "web" {
+		if decoded["is_active"] != true || decoded["platform"] != "web" {
 			t.Fatalf("re-registered token not reactivated: %s", body)
 		}
 	})
@@ -1067,8 +1065,8 @@ func TestIntegration(t *testing.T) {
 			}
 			idsByExternal[recipient.slug] = stringField(t, decodeObject(t, body), "id")
 		}
-		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET archived_at = now() WHERE project_id = $1 AND external_id = 'topic-d'", keys.projectID); err != nil {
-			t.Fatalf("archive topic-d: %v", err)
+		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET is_active = false WHERE project_id = $1 AND external_id = 'topic-d'", keys.projectID); err != nil {
+			t.Fatalf("deactivate topic-d: %v", err)
 		}
 		topicID := insertTopic(t, pool, keys.projectID, "announcements")
 		insertSubscription(t, pool, keys.projectID, topicID, idsByExternal["topic-a"], false)
@@ -1134,7 +1132,7 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("broadcast to all creates one rendered notification per active non-archived subscriber and completes", func(t *testing.T) {
+	t.Run("broadcast to all creates one rendered notification per active subscriber and completes", func(t *testing.T) {
 		projectID, key := seedExecutionProject(t, queries, "broadcast-all")
 		execServer, _, stop := startExecutionServer(t, pool, queries, providers.NewRegistry())
 		defer stop()
@@ -1142,8 +1140,8 @@ func TestIntegration(t *testing.T) {
 		createSubscriberViaAPI(t, client, execServer.URL, key, `{"external_id":"bc-b","first_name":"Bob"}`)
 		createSubscriberViaAPI(t, client, execServer.URL, key, `{"external_id":"bc-c","first_name":"Cat","is_active":false}`)
 		createSubscriberViaAPI(t, client, execServer.URL, key, `{"external_id":"bc-d","first_name":"Dan"}`)
-		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET archived_at = now() WHERE project_id = $1 AND external_id = 'bc-d'", projectID); err != nil {
-			t.Fatalf("archive bc-d: %v", err)
+		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET is_active = false WHERE project_id = $1 AND external_id = 'bc-d'", projectID); err != nil {
+			t.Fatalf("deactivate bc-d: %v", err)
 		}
 		status, _, body := doRequest(t, client, http.MethodPost, execServer.URL+"/api/v1/broadcasts", key, []byte(`{"channels":["in_app"],"content":{"title":"Hi {{subscriber.first_name}}","body":"All"}}`), nil)
 		if status != http.StatusAccepted {
@@ -1728,12 +1726,11 @@ func TestIntegration(t *testing.T) {
 		}
 		deviceUUID := mustParseTestUUID(t, deviceID)
 		var isActive bool
-		var archivedAt pgtype.Timestamptz
-		if err := pool.QueryRow(context.Background(), "SELECT is_active, archived_at FROM devices WHERE id = $1", deviceUUID).Scan(&isActive, &archivedAt); err != nil {
+		if err := pool.QueryRow(context.Background(), "SELECT is_active FROM devices WHERE id = $1", deviceUUID).Scan(&isActive); err != nil {
 			t.Fatalf("read expo device after deactivation: %v", err)
 		}
-		if isActive || !archivedAt.Valid {
-			t.Fatalf("expo device deactivation: is_active=%v archived_valid=%v, want false and valid", isActive, archivedAt.Valid)
+		if isActive {
+			t.Fatalf("expo device deactivation: is_active=%v, want false", isActive)
 		}
 	})
 
@@ -1762,12 +1759,11 @@ func TestIntegration(t *testing.T) {
 		}
 		deviceUUID := mustParseTestUUID(t, deviceID)
 		var isActive bool
-		var archivedAt pgtype.Timestamptz
-		if err := pool.QueryRow(context.Background(), "SELECT is_active, archived_at FROM devices WHERE id = $1", deviceUUID).Scan(&isActive, &archivedAt); err != nil {
+		if err := pool.QueryRow(context.Background(), "SELECT is_active FROM devices WHERE id = $1", deviceUUID).Scan(&isActive); err != nil {
 			t.Fatalf("read expo device after bad creds: %v", err)
 		}
-		if !isActive || archivedAt.Valid {
-			t.Fatalf("expo bad creds device must stay active: is_active=%v archived_valid=%v, want true and invalid", isActive, archivedAt.Valid)
+		if !isActive {
+			t.Fatalf("expo bad creds device must stay active: is_active=%v, want true", isActive)
 		}
 	})
 
@@ -2461,20 +2457,18 @@ func TestIntegration(t *testing.T) {
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		status, header, body = doRequest(t, client, http.MethodPatch, server.URL+"/api/v1/in-app/"+itemAID+"/read", satB, nil, nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
-		insertTopicRow(t, pool, projectBID, "beta-only-topic", "Beta Only", pgtype.Text{}, true)
+		insertTopicRow(t, pool, projectBID, "beta-only-topic", "Beta Only", pgtype.Text{})
 		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/beta-only-topic/subscribe", satA, []byte(`{}`), nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
-	t.Run("subscriber topics list returns only active subscribed topics with is_subscribed true", func(t *testing.T) {
+	t.Run("subscriber topics list returns subscribed topics with is_subscribed true", func(t *testing.T) {
 		topicsUserID := createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"topics-user"}`)
 		topicsSAT := mintSATFor(t, client, server.URL, keys.valid, "topics-user")
-		alphaID := insertTopicRow(t, pool, keys.projectID, "alpha", "Alpha", pgtype.Text{String: "Alpha topic", Valid: true}, true)
-		betaID := insertTopicRow(t, pool, keys.projectID, "beta", "Beta", pgtype.Text{}, true)
-		gammaID := insertTopicRow(t, pool, keys.projectID, "gamma", "Gamma", pgtype.Text{}, false)
+		alphaID := insertTopicRow(t, pool, keys.projectID, "alpha", "Alpha", pgtype.Text{String: "Alpha topic", Valid: true})
+		betaID := insertTopicRow(t, pool, keys.projectID, "beta", "Beta", pgtype.Text{})
 		insertSubscription(t, pool, keys.projectID, alphaID, topicsUserID, false)
 		insertSubscription(t, pool, keys.projectID, betaID, topicsUserID, false)
-		insertSubscription(t, pool, keys.projectID, gammaID, topicsUserID, false)
 		status, _, body := doRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app/topics", topicsSAT, nil, nil)
 		if status != http.StatusOK {
 			t.Fatalf("subscriber topics list: got status %d (%s)", status, body)
@@ -2494,11 +2488,8 @@ func TestIntegration(t *testing.T) {
 		if !alphaOK || !betaOK {
 			t.Fatalf("subscriber topics list slugs: got %v, want alpha and beta (%s)", slugs, body)
 		}
-		if _, gammaPresent := slugs["gamma"]; gammaPresent {
-			t.Fatalf("subscriber topics list includes inactive gamma: %s", body)
-		}
 		for _, entry := range []map[string]any{alpha, beta} {
-			if entry["is_subscribed"] != true || entry["is_active"] != true {
+			if entry["is_subscribed"] != true {
 				t.Fatalf("subscriber topic entry mismatch: %v (%s)", entry, body)
 			}
 		}
@@ -2507,7 +2498,7 @@ func TestIntegration(t *testing.T) {
 	var newsSAT string
 	var newsTopicID pgtype.UUID
 	t.Run("topic subscribe new returns 201 with count incremented and repeat returns 200 already subscribed detail with count unchanged", func(t *testing.T) {
-		newsTopicID = insertTopicRow(t, pool, keys.projectID, "news", "News", pgtype.Text{}, true)
+		newsTopicID = insertTopicRow(t, pool, keys.projectID, "news", "News", pgtype.Text{})
 		newsUserID := createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"news-user"}`)
 		newsSAT = mintSATFor(t, client, server.URL, keys.valid, "news-user")
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/news/subscribe", newsSAT, []byte(`{}`), nil)
@@ -2559,10 +2550,8 @@ func TestIntegration(t *testing.T) {
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_subscribed")
 	})
 
-	t.Run("topic subscribe for unknown slug or inactive topic returns 404", func(t *testing.T) {
+	t.Run("topic subscribe for unknown slug returns 404", func(t *testing.T) {
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/nope/subscribe", lonelySAT, []byte(`{}`), nil)
-		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
-		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/topics/gamma/subscribe", lonelySAT, []byte(`{}`), nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 	})
 
@@ -2753,21 +2742,21 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("archived_subscriber_matrix", func(t *testing.T) {
-		createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"archived-matrix-user"}`)
-		status, _, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"archived-matrix-user"}`)
+	t.Run("inactive_subscriber_matrix", func(t *testing.T) {
+		createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"inactive-matrix-user"}`)
+		status, _, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"inactive-matrix-user"}`)
 		if status != http.StatusCreated {
-			t.Fatalf("mint before archive: got status %d, want 201 (%s)", status, body)
+			t.Fatalf("mint before deactivation: got status %d, want 201 (%s)", status, body)
 		}
 		decoded := decodeObject(t, body)
 		sat := stringField(t, decoded, "access_token")
 		srt := stringField(t, decoded, "refresh_token")
-		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET archived_at = now() WHERE project_id = $1 AND external_id = 'archived-matrix-user'", keys.projectID); err != nil {
-			t.Fatalf("archive subscriber: %v", err)
+		if _, err := pool.Exec(context.Background(), "UPDATE subscribers SET is_active = false WHERE project_id = $1 AND external_id = 'inactive-matrix-user'", keys.projectID); err != nil {
+			t.Fatalf("deactivate subscriber: %v", err)
 		}
-		status, header, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"archived-matrix-user"}`)
+		status, header, body := mintSession(t, client, server.URL, keys.valid, `{"subscriber_external_id":"inactive-matrix-user"}`)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
-		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/sessions/revoke", keys.valid, []byte(`{"subscriber_external_id":"archived-matrix-user"}`), nil)
+		status, header, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/in-app/sessions/revoke", keys.valid, []byte(`{"subscriber_external_id":"inactive-matrix-user"}`), nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusNotFound, "not_found")
 		status, header, body = doRawRequest(t, client, http.MethodGet, server.URL+"/api/v1/in-app", "Bearer "+sat, nil)
 		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
@@ -2775,10 +2764,10 @@ func TestIntegration(t *testing.T) {
 		assertProblemCodeBytes(t, status, header, body, http.StatusUnauthorized, "invalid_token")
 		var revokedAt pgtype.Timestamptz
 		if err := pool.QueryRow(context.Background(), "SELECT revoked_at FROM subscriber_refresh_tokens WHERE token_hash = $1", hashRefreshToken(srt)).Scan(&revokedAt); err != nil {
-			t.Fatalf("read archived-matrix SRT row: %v", err)
+			t.Fatalf("read inactive-matrix SRT row: %v", err)
 		}
 		if revokedAt.Valid {
-			t.Fatalf("refresh after archive rotated the SRT: revoked_at = %v, want NULL", revokedAt.Time)
+			t.Fatalf("refresh after deactivation rotated the SRT: revoked_at = %v, want NULL", revokedAt.Time)
 		}
 	})
 
@@ -2984,7 +2973,7 @@ func insertTemplate(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, id 
 	if !valid {
 		t.Fatalf("parse template id %s", id)
 	}
-	if _, err := pool.Exec(context.Background(), "INSERT INTO templates (id, project_id, name, channel, content, variables, version, is_active) VALUES ($1, $2, $3, $4, $5::jsonb, '{}'::jsonb, 1, true)", templateID, projectID, name, channel, content); err != nil {
+	if _, err := pool.Exec(context.Background(), "INSERT INTO templates (id, project_id, name, channel, content, variables, version) VALUES ($1, $2, $3, $4, $5::jsonb, '{}'::jsonb, 1)", templateID, projectID, name, channel, content); err != nil {
 		t.Fatalf("insert template %s: %v", name, err)
 	}
 }
@@ -3550,10 +3539,10 @@ func insertInAppRow(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, sub
 	return feedID, notificationID
 }
 
-func insertTopicRow(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, slug string, name string, description pgtype.Text, isActive bool) pgtype.UUID {
+func insertTopicRow(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, slug string, name string, description pgtype.Text) pgtype.UUID {
 	t.Helper()
 	var topicID pgtype.UUID
-	if err := pool.QueryRow(context.Background(), "INSERT INTO topics (project_id, slug, name, description, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id", projectID, slug, name, description, isActive).Scan(&topicID); err != nil {
+	if err := pool.QueryRow(context.Background(), "INSERT INTO topics (project_id, slug, name, description) VALUES ($1, $2, $3, $4) RETURNING id", projectID, slug, name, description).Scan(&topicID); err != nil {
 		t.Fatalf("insert topic row %s: %v", slug, err)
 	}
 	return topicID
