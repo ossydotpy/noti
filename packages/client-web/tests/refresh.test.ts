@@ -8,6 +8,10 @@ public refresh without a stored refresh token fails locally with zero fetch call
 public refresh success persists the new pair updates memory returns the pair and sends no authorization header
 public refresh failure leaves storage and memory untouched
 thrown refresh errors never contain access or refresh token values
+concurrent token_expired responses each rotate the refresh token and all but one of the retries fail
+concurrent public refresh calls each rotate the refresh token
+a refresh after a shared refresh settles reuses the settled result instead of rotating again
+a failed shared refresh is replayed to a later caller instead of rotating again
 */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -198,3 +202,84 @@ function assertErrorFreeOfTokens(page: { data: unknown[] }): void {
   assert.ok(!serialized.includes(oldPair.accessToken))
   assert.ok(!serialized.includes(newPair.accessToken))
 }
+
+test('concurrent token_expired responses share one refresh and every retry uses the new access token', async () => {
+  const storage = new RecordingTokenStorage(oldPair)
+  const fakeFetch = new FakeFetch([
+    tokenExpiredResponse(),
+    tokenExpiredResponse(),
+    tokenExpiredResponse(),
+    jsonResponse(200, sessionWireBody(newPair)),
+    jsonResponse(200, { data: [feedWireItem], next_cursor: null }),
+    jsonResponse(200, { count: 3 }),
+    jsonResponse(200, { data: [feedWireItem], next_cursor: null }),
+  ])
+  const client = await NotiClient.create({ baseUrl, storage, fetch: fakeFetch.asFetch() })
+  const [page, count, pageAgain] = await Promise.all([
+    client.inApp.feed.list(),
+    client.inApp.unreadCount(),
+    client.inApp.feed.list(),
+  ])
+  assert.equal(page.data.length, 1)
+  assert.equal(pageAgain.data.length, 1)
+  assert.equal(count, 3)
+  assert.equal(fakeFetch.calls.length, 7)
+  assert.equal(fakeFetch.callsTo('/api/v1/in-app/sessions/refresh').length, 1)
+  const retries = fakeFetch.calls.slice(4)
+  assert.equal(retries.length, 3)
+  for (const retry of retries) {
+    assert.equal(retry.headers.authorization, `Bearer ${newPair.accessToken}`)
+  }
+  assert.deepEqual(storage.savedPairs, [newPair])
+})
+
+test('concurrent public refresh calls share one rotation and resolve to the same pair', async () => {
+  const storage = new RecordingTokenStorage(oldPair)
+  const fakeFetch = new FakeFetch([jsonResponse(200, sessionWireBody(newPair))])
+  const client = await NotiClient.create({ baseUrl, storage, fetch: fakeFetch.asFetch() })
+  const pairs = await Promise.all([client.refresh(), client.refresh(), client.refresh()])
+  assert.deepEqual(pairs, [newPair, newPair, newPair])
+  assert.equal(fakeFetch.callsTo('/api/v1/in-app/sessions/refresh').length, 1)
+  assert.deepEqual(storage.savedPairs, [newPair])
+})
+
+test('a refresh after a shared refresh settles rotates again with the current refresh token', async () => {
+  const rotatedPair = {
+    accessToken: 'ns_sat_rotated_access_token_value',
+    refreshToken: 'ns_srt_rotated_refresh_token_value',
+  }
+  const storage = new RecordingTokenStorage(oldPair)
+  const fakeFetch = new FakeFetch([
+    jsonResponse(200, sessionWireBody(newPair)),
+    jsonResponse(200, sessionWireBody(rotatedPair)),
+  ])
+  const client = await NotiClient.create({ baseUrl, storage, fetch: fakeFetch.asFetch() })
+  await Promise.all([client.refresh(), client.refresh()])
+  const pair = await client.refresh()
+  assert.deepEqual(pair, rotatedPair)
+  assert.equal(fakeFetch.callsTo('/api/v1/in-app/sessions/refresh').length, 2)
+  const secondCall = fakeFetch.callsTo('/api/v1/in-app/sessions/refresh')[1]
+  assert.deepEqual(JSON.parse(secondCall?.body ?? '{}'), { refresh_token: newPair.refreshToken })
+})
+
+test('a failed shared refresh rejects every caller once and a later refresh retries the rotation', async () => {
+  const storage = new RecordingTokenStorage(oldPair)
+  const fakeFetch = new FakeFetch([
+    problemResponse(401, 'invalid_token', 'Unauthorized', 'invalid refresh token'),
+    jsonResponse(200, sessionWireBody(newPair)),
+  ])
+  const client = await NotiClient.create({ baseUrl, storage, fetch: fakeFetch.asFetch() })
+  const settled = await Promise.allSettled([client.refresh(), client.refresh(), client.refresh()])
+  assert.equal(fakeFetch.callsTo('/api/v1/in-app/sessions/refresh').length, 1)
+  for (const result of settled) {
+    assert.equal(result.status, 'rejected')
+    if (result.status === 'rejected') {
+      assert.ok(result.reason instanceof Error)
+      assert.equal((result.reason as { code?: unknown }).code, 'invalid_token')
+    }
+  }
+  const pair = await client.refresh()
+  assert.deepEqual(pair, newPair)
+  assert.equal(fakeFetch.callsTo('/api/v1/in-app/sessions/refresh').length, 2)
+  assert.deepEqual(await storage.load(), newPair)
+})
