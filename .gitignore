@@ -30,3 +30,4 @@ dist/
 .pytest_cache/
 
 server/noti
+server/coverage.out
