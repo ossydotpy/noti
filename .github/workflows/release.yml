@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check lockstep versions against the tag
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys, tomllib
+
+          tag = "${{ github.ref_name }}".removeprefix("v")
+          versions = {
+              "packages/sdk-ts/package.json": json.loads(pathlib.Path("packages/sdk-ts/package.json").read_text())["version"],
+              "packages/client-web/package.json": json.loads(pathlib.Path("packages/client-web/package.json").read_text())["version"],
+              "sdk-python/pyproject.toml": tomllib.loads(pathlib.Path("sdk-python/pyproject.toml").read_text())["project"]["version"],
+          }
+          mismatched = {path: version for path, version in versions.items() if version != tag}
+          if mismatched:
+              print(f"tag is v{tag} but versions differ: {mismatched}", file=sys.stderr)
+              sys.exit(1)
+          print(f"all versions match v{tag}")
+          PY
+
+  publish-npm:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@latest
+      - run: pnpm install --frozen-lockfile
+      - name: SDK tests
+        run: pnpm --filter noti-sdk test
+      - name: Client tests
+        run: pnpm --filter noti-client test
+      - name: Publish noti-sdk
+        working-directory: packages/sdk-ts
+        run: |
+          pnpm build
+          npm publish --provenance --access public
+      - name: Publish noti-client
+        working-directory: packages/client-web
+        run: |
+          pnpm build
+          npm publish --provenance --access public
+
+  publish-pypi:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build distributions
+        working-directory: sdk-python
+        run: |
+          uv build
+          uv run pytest -q
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: sdk-python/dist
+
+  github-release:
+    needs: [publish-npm, publish-pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
