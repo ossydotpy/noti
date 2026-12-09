@@ -222,6 +222,7 @@ export class NotiClient {
   private readonly fetchFn: typeof fetch
   private currentAccessToken: string | null = null
   private currentRefreshToken: string | null = null
+  private refreshInFlight: Promise<StoredTokens> | null = null
 
   readonly inApp: {
     feed: {
@@ -282,6 +283,15 @@ export class NotiClient {
   }
 
   async refresh(): Promise<StoredTokens> {
+    if (this.refreshInFlight === null) {
+      this.refreshInFlight = this.performRefresh().finally(() => {
+        this.refreshInFlight = null
+      })
+    }
+    return this.refreshInFlight
+  }
+
+  private async performRefresh(): Promise<StoredTokens> {
     const storedRefreshToken =
       this.currentRefreshToken ?? (await this.storage.load())?.refreshToken ?? null
     if (storedRefreshToken === null || storedRefreshToken === '') {
