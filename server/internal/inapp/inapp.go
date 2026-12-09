@@ -151,7 +151,7 @@ func (s *Service) Rotate(ctx context.Context, rawSRT string, requestedSAT *int, 
 	if err != nil {
 		return "", "", 0, store.Subscriber{}, pgtype.UUID{}, fmt.Errorf("rotate refresh token: %w", err)
 	}
-	subscriber, err := s.queries.GetSubscriberByIDIncludingArchived(ctx, store.GetSubscriberByIDIncludingArchivedParams{
+	subscriber, err := s.queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{
 		ID:        row.SubscriberID,
 		ProjectID: row.ProjectID,
 	})
@@ -235,7 +235,7 @@ func (s *Service) VerifySAT(ctx context.Context, rawToken string) (Claims, store
 	if err := projectID.Scan(claims.Pid); err != nil {
 		return Claims{}, store.Subscriber{}, ErrInvalidToken
 	}
-	subscriber, err := s.queries.GetSubscriberByIDIncludingArchived(ctx, store.GetSubscriberByIDIncludingArchivedParams{
+	subscriber, err := s.queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{
 		ID:        subscriberID,
 		ProjectID: projectID,
 	})
@@ -245,11 +245,7 @@ func (s *Service) VerifySAT(ctx context.Context, rawToken string) (Claims, store
 	if err != nil {
 		return Claims{}, store.Subscriber{}, ErrInvalidToken
 	}
-	var archivedAt *time.Time
-	if subscriber.ArchivedAt.Valid {
-		archivedAt = &subscriber.ArchivedAt.Time
-	}
-	if !lifecycle.SubscriberAccessAllowed(subscriber.IsActive, archivedAt) {
+	if !lifecycle.SubscriberAccessAllowed(subscriber.IsActive) {
 		return Claims{}, store.Subscriber{}, ErrInvalidToken
 	}
 	audience := ""

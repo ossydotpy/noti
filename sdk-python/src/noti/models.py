@@ -47,7 +47,6 @@ class Subscriber:
     locale: str
     data: Any
     is_active: bool
-    archived_at: str | None
     created_at: str
     updated_at: str
 
@@ -65,7 +64,6 @@ class Subscriber:
             locale=wire.get("locale"),
             data=wire.get("data"),
             is_active=wire.get("is_active"),
-            archived_at=wire.get("archived_at"),
             created_at=wire.get("created_at"),
             updated_at=wire.get("updated_at"),
         )
@@ -78,9 +76,7 @@ class Device:
     subscriber_id: str
     push_token: str
     platform: str
-    failure_count: int
     is_active: bool
-    archived_at: str | None
     created_at: str
     updated_at: str
 
@@ -92,9 +88,7 @@ class Device:
             subscriber_id=wire.get("subscriber_id"),
             push_token=wire.get("push_token"),
             platform=wire.get("platform"),
-            failure_count=wire.get("failure_count"),
             is_active=wire.get("is_active"),
-            archived_at=wire.get("archived_at"),
             created_at=wire.get("created_at"),
             updated_at=wire.get("updated_at"),
         )
@@ -119,7 +113,6 @@ class SubscriberDetail(Subscriber):
             locale=subscriber.locale,
             data=subscriber.data,
             is_active=subscriber.is_active,
-            archived_at=subscriber.archived_at,
             created_at=subscriber.created_at,
             updated_at=subscriber.updated_at,
             devices=[Device.from_dict(device) for device in _list_or_empty(wire.get("devices"))],

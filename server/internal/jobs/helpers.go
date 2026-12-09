@@ -196,7 +196,7 @@ func fallbackToSMS(ctx context.Context, deps WorkerDeps, queries *store.Queries,
 	if !hasPush || !allPushFailed {
 		return nil
 	}
-	subscriber, err := queries.GetSubscriberByIDIncludingArchived(ctx, store.GetSubscriberByIDIncludingArchivedParams{ID: notification.SubscriberID, ProjectID: notification.ProjectID})
+	subscriber, err := queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{ID: notification.SubscriberID, ProjectID: notification.ProjectID})
 	if err != nil {
 		return err
 	}

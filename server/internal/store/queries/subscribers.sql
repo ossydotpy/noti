@@ -37,29 +37,19 @@ RETURNING *, (xmax = 0) AS inserted;
 
 -- name: GetSubscriberByID :one
 SELECT * FROM subscribers
-WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id) AND archived_at IS NULL;
-
--- name: GetSubscriberByIDIncludingArchived :one
-SELECT * FROM subscribers
 WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id);
 
 -- name: GetSubscriberByExternalID :one
 SELECT * FROM subscribers
-WHERE project_id = sqlc.arg(project_id) AND external_id = sqlc.arg(external_id) AND archived_at IS NULL AND is_active;
-
--- name: GetSubscriberByExternalIDIncludingArchived :one
-SELECT * FROM subscribers
-WHERE project_id = sqlc.arg(project_id) AND external_id = sqlc.arg(external_id);
+WHERE project_id = sqlc.arg(project_id) AND external_id = sqlc.arg(external_id) AND is_active;
 
 -- name: CountSubscribersByProject :one
 SELECT count(*)::int AS count FROM subscribers
-WHERE archived_at IS NULL
-  AND (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id)::uuid);
+WHERE (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id)::uuid);
 
 -- name: ListSubscribersCursor :many
 SELECT * FROM subscribers
 WHERE project_id = sqlc.arg(project_id)
-  AND archived_at IS NULL
   AND (NOT sqlc.arg(has_external_id)::boolean OR lower(external_id) = lower(sqlc.narg(external_id)::text))
   AND (NOT sqlc.arg(has_email)::boolean OR (email IS NOT NULL AND lower(email) = lower(sqlc.narg(email)::text)))
   AND (NOT sqlc.arg(has_phone_number)::boolean OR (phone_number IS NOT NULL AND lower(phone_number) = lower(sqlc.narg(phone_number)::text)))

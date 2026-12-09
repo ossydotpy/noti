@@ -36,7 +36,6 @@ test("upsert wire body includes explicit nulls and omits undefined keys", async 
     data: null,
   });
   assert.equal(subscriber.firstName, null);
-  assert.equal(subscriber.archivedAt, null);
   assert.deepEqual(subscriber.data, { tier: "gold" });
 });
 

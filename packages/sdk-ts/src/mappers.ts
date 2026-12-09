@@ -73,7 +73,6 @@ export function subscriberFromWire(wire: WireSubscriber): Subscriber {
     locale: wire.locale,
     data: wire.data,
     isActive: wire.is_active,
-    archivedAt: wire.archived_at,
     createdAt: wire.created_at,
     updatedAt: wire.updated_at,
   };
@@ -93,9 +92,7 @@ export function deviceFromWire(wire: WireDevice): Device {
     subscriberId: wire.subscriber_id,
     pushToken: wire.push_token,
     platform: wire.platform,
-    failureCount: wire.failure_count,
     isActive: wire.is_active,
-    archivedAt: wire.archived_at,
     createdAt: wire.created_at,
     updatedAt: wire.updated_at,
   };

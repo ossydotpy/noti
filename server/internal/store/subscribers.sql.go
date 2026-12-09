@@ -13,8 +13,7 @@ import (
 
 const countSubscribersByProject = `-- name: CountSubscribersByProject :one
 SELECT count(*)::int AS count FROM subscribers
-WHERE archived_at IS NULL
-  AND ($1::uuid IS NULL OR project_id = $1::uuid)
+WHERE ($1::uuid IS NULL OR project_id = $1::uuid)
 `
 
 func (q *Queries) CountSubscribersByProject(ctx context.Context, projectID pgtype.UUID) (int32, error) {
@@ -25,8 +24,8 @@ func (q *Queries) CountSubscribersByProject(ctx context.Context, projectID pgtyp
 }
 
 const getSubscriberByExternalID = `-- name: GetSubscriberByExternalID :one
-SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
-WHERE project_id = $1 AND external_id = $2 AND archived_at IS NULL AND is_active
+SELECT id, project_id, external_id, email, phone_number, timezone, locale, data, is_active, created_at, updated_at, first_name, last_name FROM subscribers
+WHERE project_id = $1 AND external_id = $2 AND is_active
 `
 
 type GetSubscriberByExternalIDParams struct {
@@ -42,48 +41,11 @@ func (q *Queries) GetSubscriberByExternalID(ctx context.Context, arg GetSubscrib
 		&i.ProjectID,
 		&i.ExternalID,
 		&i.Email,
-		&i.EmailVerifiedAt,
 		&i.PhoneNumber,
-		&i.PhoneVerifiedAt,
 		&i.Timezone,
 		&i.Locale,
 		&i.Data,
 		&i.IsActive,
-		&i.ArchivedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.FirstName,
-		&i.LastName,
-	)
-	return i, err
-}
-
-const getSubscriberByExternalIDIncludingArchived = `-- name: GetSubscriberByExternalIDIncludingArchived :one
-SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
-WHERE project_id = $1 AND external_id = $2
-`
-
-type GetSubscriberByExternalIDIncludingArchivedParams struct {
-	ProjectID  pgtype.UUID
-	ExternalID string
-}
-
-func (q *Queries) GetSubscriberByExternalIDIncludingArchived(ctx context.Context, arg GetSubscriberByExternalIDIncludingArchivedParams) (Subscriber, error) {
-	row := q.db.QueryRow(ctx, getSubscriberByExternalIDIncludingArchived, arg.ProjectID, arg.ExternalID)
-	var i Subscriber
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.ExternalID,
-		&i.Email,
-		&i.EmailVerifiedAt,
-		&i.PhoneNumber,
-		&i.PhoneVerifiedAt,
-		&i.Timezone,
-		&i.Locale,
-		&i.Data,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FirstName,
@@ -93,8 +55,8 @@ func (q *Queries) GetSubscriberByExternalIDIncludingArchived(ctx context.Context
 }
 
 const getSubscriberByID = `-- name: GetSubscriberByID :one
-SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
-WHERE id = $1 AND project_id = $2 AND archived_at IS NULL
+SELECT id, project_id, external_id, email, phone_number, timezone, locale, data, is_active, created_at, updated_at, first_name, last_name FROM subscribers
+WHERE id = $1 AND project_id = $2
 `
 
 type GetSubscriberByIDParams struct {
@@ -110,48 +72,11 @@ func (q *Queries) GetSubscriberByID(ctx context.Context, arg GetSubscriberByIDPa
 		&i.ProjectID,
 		&i.ExternalID,
 		&i.Email,
-		&i.EmailVerifiedAt,
 		&i.PhoneNumber,
-		&i.PhoneVerifiedAt,
 		&i.Timezone,
 		&i.Locale,
 		&i.Data,
 		&i.IsActive,
-		&i.ArchivedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.FirstName,
-		&i.LastName,
-	)
-	return i, err
-}
-
-const getSubscriberByIDIncludingArchived = `-- name: GetSubscriberByIDIncludingArchived :one
-SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
-WHERE id = $1 AND project_id = $2
-`
-
-type GetSubscriberByIDIncludingArchivedParams struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
-}
-
-func (q *Queries) GetSubscriberByIDIncludingArchived(ctx context.Context, arg GetSubscriberByIDIncludingArchivedParams) (Subscriber, error) {
-	row := q.db.QueryRow(ctx, getSubscriberByIDIncludingArchived, arg.ID, arg.ProjectID)
-	var i Subscriber
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.ExternalID,
-		&i.Email,
-		&i.EmailVerifiedAt,
-		&i.PhoneNumber,
-		&i.PhoneVerifiedAt,
-		&i.Timezone,
-		&i.Locale,
-		&i.Data,
-		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FirstName,
@@ -161,9 +86,8 @@ func (q *Queries) GetSubscriberByIDIncludingArchived(ctx context.Context, arg Ge
 }
 
 const listSubscribersCursor = `-- name: ListSubscribersCursor :many
-SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
+SELECT id, project_id, external_id, email, phone_number, timezone, locale, data, is_active, created_at, updated_at, first_name, last_name FROM subscribers
 WHERE project_id = $1
-  AND archived_at IS NULL
   AND (NOT $2::boolean OR lower(external_id) = lower($3::text))
   AND (NOT $4::boolean OR (email IS NOT NULL AND lower(email) = lower($5::text)))
   AND (NOT $6::boolean OR (phone_number IS NOT NULL AND lower(phone_number) = lower($7::text)))
@@ -212,14 +136,11 @@ func (q *Queries) ListSubscribersCursor(ctx context.Context, arg ListSubscribers
 			&i.ProjectID,
 			&i.ExternalID,
 			&i.Email,
-			&i.EmailVerifiedAt,
 			&i.PhoneNumber,
-			&i.PhoneVerifiedAt,
 			&i.Timezone,
 			&i.Locale,
 			&i.Data,
 			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstName,
@@ -270,7 +191,7 @@ ON CONFLICT (project_id, external_id) DO UPDATE SET
     data = CASE WHEN $15::boolean THEN $16::jsonb ELSE subscribers.data END,
     is_active = CASE WHEN $17::boolean THEN $18::boolean ELSE subscribers.is_active END,
     updated_at = now()
-RETURNING id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name, (xmax = 0) AS inserted
+RETURNING id, project_id, external_id, email, phone_number, timezone, locale, data, is_active, created_at, updated_at, first_name, last_name, (xmax = 0) AS inserted
 `
 
 type UpsertSubscriberParams struct {
@@ -295,23 +216,20 @@ type UpsertSubscriberParams struct {
 }
 
 type UpsertSubscriberRow struct {
-	ID              pgtype.UUID
-	ProjectID       pgtype.UUID
-	ExternalID      string
-	Email           pgtype.Text
-	EmailVerifiedAt pgtype.Timestamptz
-	PhoneNumber     pgtype.Text
-	PhoneVerifiedAt pgtype.Timestamptz
-	Timezone        string
-	Locale          string
-	Data            []byte
-	IsActive        bool
-	ArchivedAt      pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	FirstName       pgtype.Text
-	LastName        pgtype.Text
-	Inserted        bool
+	ID          pgtype.UUID
+	ProjectID   pgtype.UUID
+	ExternalID  string
+	Email       pgtype.Text
+	PhoneNumber pgtype.Text
+	Timezone    string
+	Locale      string
+	Data        []byte
+	IsActive    bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	FirstName   pgtype.Text
+	LastName    pgtype.Text
+	Inserted    bool
 }
 
 func (q *Queries) UpsertSubscriber(ctx context.Context, arg UpsertSubscriberParams) (UpsertSubscriberRow, error) {
@@ -341,14 +259,11 @@ func (q *Queries) UpsertSubscriber(ctx context.Context, arg UpsertSubscriberPara
 		&i.ProjectID,
 		&i.ExternalID,
 		&i.Email,
-		&i.EmailVerifiedAt,
 		&i.PhoneNumber,
-		&i.PhoneVerifiedAt,
 		&i.Timezone,
 		&i.Locale,
 		&i.Data,
 		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FirstName,

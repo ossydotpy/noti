@@ -44,7 +44,6 @@ def test_upsert_wire_body_includes_explicit_nulls_and_omits_unset_keys(harness):
         "data": None,
     }
     assert subscriber.first_name is None
-    assert subscriber.archived_at is None
     assert subscriber.data == {"tier": "gold"}
 
 

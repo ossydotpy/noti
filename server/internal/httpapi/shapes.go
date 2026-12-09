@@ -10,20 +10,19 @@ import (
 )
 
 type SubscriberResponse struct {
-	ID          string     `json:"id"`
-	ProjectID   string     `json:"project_id"`
-	ExternalID  string     `json:"external_id"`
-	FirstName   *string    `json:"first_name"`
-	LastName    *string    `json:"last_name"`
-	Email       *string    `json:"email"`
-	PhoneNumber *string    `json:"phone_number"`
-	Timezone    string     `json:"timezone"`
-	Locale      string     `json:"locale"`
-	Data        any        `json:"data"`
-	IsActive    bool       `json:"is_active"`
-	ArchivedAt  *time.Time `json:"archived_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID          string    `json:"id"`
+	ProjectID   string    `json:"project_id"`
+	ExternalID  string    `json:"external_id"`
+	FirstName   *string   `json:"first_name"`
+	LastName    *string   `json:"last_name"`
+	Email       *string   `json:"email"`
+	PhoneNumber *string   `json:"phone_number"`
+	Timezone    string    `json:"timezone"`
+	Locale      string    `json:"locale"`
+	Data        any       `json:"data"`
+	IsActive    bool      `json:"is_active"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type SubscriberDetailResponse struct {
@@ -32,16 +31,14 @@ type SubscriberDetailResponse struct {
 }
 
 type DeviceResponse struct {
-	ID           string     `json:"id"`
-	ProjectID    string     `json:"project_id"`
-	SubscriberID string     `json:"subscriber_id"`
-	PushToken    string     `json:"push_token"`
-	Platform     string     `json:"platform"`
-	FailureCount int32      `json:"failure_count"`
-	IsActive     bool       `json:"is_active"`
-	ArchivedAt   *time.Time `json:"archived_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID           string    `json:"id"`
+	ProjectID    string    `json:"project_id"`
+	SubscriberID string    `json:"subscriber_id"`
+	PushToken    string    `json:"push_token"`
+	Platform     string    `json:"platform"`
+	IsActive     bool      `json:"is_active"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type NotificationResponse struct {
@@ -200,7 +197,6 @@ func subscriberToResponse(subscriber store.Subscriber) SubscriberResponse {
 		Locale:      subscriber.Locale,
 		Data:        decodeJSONValue(subscriber.Data),
 		IsActive:    subscriber.IsActive,
-		ArchivedAt:  timestamptzToPtr(subscriber.ArchivedAt),
 		CreatedAt:   subscriber.CreatedAt.Time,
 		UpdatedAt:   subscriber.UpdatedAt.Time,
 	}
@@ -208,22 +204,19 @@ func subscriberToResponse(subscriber store.Subscriber) SubscriberResponse {
 
 func upsertedSubscriberRowToSubscriber(row store.UpsertSubscriberRow) store.Subscriber {
 	return store.Subscriber{
-		ID:              row.ID,
-		ProjectID:       row.ProjectID,
-		ExternalID:      row.ExternalID,
-		Email:           row.Email,
-		EmailVerifiedAt: row.EmailVerifiedAt,
-		FirstName:       row.FirstName,
-		LastName:        row.LastName,
-		PhoneNumber:     row.PhoneNumber,
-		PhoneVerifiedAt: row.PhoneVerifiedAt,
-		Timezone:        row.Timezone,
-		Locale:          row.Locale,
-		Data:            row.Data,
-		IsActive:        row.IsActive,
-		ArchivedAt:      row.ArchivedAt,
-		CreatedAt:       row.CreatedAt,
-		UpdatedAt:       row.UpdatedAt,
+		ID:          row.ID,
+		ProjectID:   row.ProjectID,
+		ExternalID:  row.ExternalID,
+		Email:       row.Email,
+		FirstName:   row.FirstName,
+		LastName:    row.LastName,
+		PhoneNumber: row.PhoneNumber,
+		Timezone:    row.Timezone,
+		Locale:      row.Locale,
+		Data:        row.Data,
+		IsActive:    row.IsActive,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
 	}
 }
 
@@ -234,9 +227,7 @@ func deviceToResponse(device store.Device) DeviceResponse {
 		SubscriberID: device.SubscriberID.String(),
 		PushToken:    device.PushToken,
 		Platform:     device.Platform,
-		FailureCount: device.FailureCount,
 		IsActive:     device.IsActive,
-		ArchivedAt:   timestamptzToPtr(device.ArchivedAt),
 		CreatedAt:    device.CreatedAt.Time,
 		UpdatedAt:    device.UpdatedAt.Time,
 	}
@@ -249,9 +240,7 @@ func upsertedDeviceRowToDevice(row store.UpsertDeviceRow) store.Device {
 		SubscriberID: row.SubscriberID,
 		PushToken:    row.PushToken,
 		Platform:     row.Platform,
-		FailureCount: row.FailureCount,
 		IsActive:     row.IsActive,
-		ArchivedAt:   row.ArchivedAt,
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}

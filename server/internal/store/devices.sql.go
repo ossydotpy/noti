@@ -13,9 +13,9 @@ import (
 
 const deactivateDevice = `-- name: DeactivateDevice :one
 UPDATE devices
-SET is_active = false, archived_at = now(), updated_at = now()
+SET is_active = false, updated_at = now()
 WHERE id = $1 AND project_id = $2
-RETURNING id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at
+RETURNING id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at
 `
 
 type DeactivateDeviceParams struct {
@@ -32,9 +32,7 @@ func (q *Queries) DeactivateDevice(ctx context.Context, arg DeactivateDevicePara
 		&i.SubscriberID,
 		&i.PushToken,
 		&i.Platform,
-		&i.FailureCount,
 		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -42,7 +40,7 @@ func (q *Queries) DeactivateDevice(ctx context.Context, arg DeactivateDevicePara
 }
 
 const getDeviceByID = `-- name: GetDeviceByID :one
-SELECT id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at FROM devices
+SELECT id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at FROM devices
 WHERE id = $1 AND project_id = $2
 `
 
@@ -60,9 +58,7 @@ func (q *Queries) GetDeviceByID(ctx context.Context, arg GetDeviceByIDParams) (D
 		&i.SubscriberID,
 		&i.PushToken,
 		&i.Platform,
-		&i.FailureCount,
 		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -70,8 +66,8 @@ func (q *Queries) GetDeviceByID(ctx context.Context, arg GetDeviceByIDParams) (D
 }
 
 const listActiveDevicesBySubscriber = `-- name: ListActiveDevicesBySubscriber :many
-SELECT id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at FROM devices
-WHERE subscriber_id = $1 AND project_id = $2 AND archived_at IS NULL AND is_active = true
+SELECT id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at FROM devices
+WHERE subscriber_id = $1 AND project_id = $2 AND is_active = true
 ORDER BY created_at ASC, id ASC
 `
 
@@ -95,9 +91,7 @@ func (q *Queries) ListActiveDevicesBySubscriber(ctx context.Context, arg ListAct
 			&i.SubscriberID,
 			&i.PushToken,
 			&i.Platform,
-			&i.FailureCount,
 			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -112,8 +106,8 @@ func (q *Queries) ListActiveDevicesBySubscriber(ctx context.Context, arg ListAct
 }
 
 const listDevicesBySubscriber = `-- name: ListDevicesBySubscriber :many
-SELECT id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at FROM devices
-WHERE subscriber_id = $1 AND project_id = $2 AND archived_at IS NULL
+SELECT id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at FROM devices
+WHERE subscriber_id = $1 AND project_id = $2 AND is_active = true
 ORDER BY created_at ASC, id ASC
 `
 
@@ -137,9 +131,7 @@ func (q *Queries) ListDevicesBySubscriber(ctx context.Context, arg ListDevicesBy
 			&i.SubscriberID,
 			&i.PushToken,
 			&i.Platform,
-			&i.FailureCount,
 			&i.IsActive,
-			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -155,9 +147,9 @@ func (q *Queries) ListDevicesBySubscriber(ctx context.Context, arg ListDevicesBy
 
 const softDeleteDevice = `-- name: SoftDeleteDevice :one
 UPDATE devices
-SET archived_at = now(), is_active = false, updated_at = now()
-WHERE id = $1 AND project_id = $2 AND archived_at IS NULL
-RETURNING id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at
+SET is_active = false, updated_at = now()
+WHERE id = $1 AND project_id = $2 AND is_active = true
+RETURNING id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at
 `
 
 type SoftDeleteDeviceParams struct {
@@ -174,9 +166,7 @@ func (q *Queries) SoftDeleteDevice(ctx context.Context, arg SoftDeleteDevicePara
 		&i.SubscriberID,
 		&i.PushToken,
 		&i.Platform,
-		&i.FailureCount,
 		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -190,9 +180,8 @@ ON CONFLICT (project_id, push_token) DO UPDATE SET
     subscriber_id = EXCLUDED.subscriber_id,
     platform = EXCLUDED.platform,
     is_active = true,
-    archived_at = NULL,
     updated_at = now()
-RETURNING id, project_id, subscriber_id, push_token, platform, failure_count, is_active, archived_at, created_at, updated_at, (xmax = 0) AS inserted
+RETURNING id, project_id, subscriber_id, push_token, platform, is_active, created_at, updated_at, (xmax = 0) AS inserted
 `
 
 type UpsertDeviceParams struct {
@@ -208,9 +197,7 @@ type UpsertDeviceRow struct {
 	SubscriberID pgtype.UUID
 	PushToken    string
 	Platform     string
-	FailureCount int32
 	IsActive     bool
-	ArchivedAt   pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	Inserted     bool
@@ -230,9 +217,7 @@ func (q *Queries) UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Ups
 		&i.SubscriberID,
 		&i.PushToken,
 		&i.Platform,
-		&i.FailureCount,
 		&i.IsActive,
-		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Inserted,

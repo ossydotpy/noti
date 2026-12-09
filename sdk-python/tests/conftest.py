@@ -99,7 +99,6 @@ def subscriber_wire(**overrides):
         "locale": "en-GB",
         "data": {"tier": "gold"},
         "is_active": True,
-        "archived_at": None,
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-02T00:00:00Z",
     }
@@ -116,7 +115,6 @@ def device_wire(**overrides):
         "platform": "ios",
         "failure_count": 0,
         "is_active": True,
-        "archived_at": None,
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-02T00:00:00Z",
     }
