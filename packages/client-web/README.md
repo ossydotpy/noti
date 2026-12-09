@@ -1,4 +1,4 @@
-# @noti/client
+# noti-client
 
 Browser and in-app client SDK for noti. It talks to the subscriber-facing in-app API with a subscriber access token (SAT), keeps the access/refresh token pair in pluggable storage, and refreshes the pair automatically once when the server reports an expired access token.
 
@@ -17,7 +17,7 @@ There are three ways tokens enter the client. The constructor never requires tok
 Use this when your server has already handed the pair to the page or app and the pair is already in storage (for example `LocalStorageTokenStorage` keys written by an earlier visit).
 
 ```ts
-import { LocalStorageTokenStorage, NotiClient } from '@noti/client'
+import { LocalStorageTokenStorage, NotiClient } from 'noti-client'
 
 const client = await NotiClient.create({
   baseUrl: 'https://api.example.test',
@@ -30,7 +30,7 @@ const client = await NotiClient.create({
 ### 2. Constructor plus `restore()`
 
 ```ts
-import { MemoryTokenStorage, NotiClient } from '@noti/client'
+import { MemoryTokenStorage, NotiClient } from 'noti-client'
 
 const client = new NotiClient({
   baseUrl: 'https://api.example.test',
@@ -68,7 +68,7 @@ await client.setTokens({
 import {
   LocalStorageTokenStorage,
   MemoryTokenStorage,
-} from '@noti/client'
+} from 'noti-client'
 
 const memory = new MemoryTokenStorage()
 const persistent = new LocalStorageTokenStorage()
@@ -127,7 +127,7 @@ All failures throw the local `NotiError` with `status`, `code`, `title`, `detail
 Branch on `error.code`:
 
 ```ts
-import { NotiError } from '@noti/client'
+import { NotiError } from 'noti-client'
 
 try {
   await client.topics.unsubscribe('announcements')

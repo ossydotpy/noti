@@ -1,11 +1,11 @@
-# @noti/sdk
+# noti-sdk
 
-TypeScript server SDK for the noti API. Not yet published; npm scope @noti registration is a launch task. The runnable example snippet in `examples/snippet.ts` is covered by `pnpm --filter @noti/sdk typecheck`, whose `tsconfig.json` includes the `examples` folder.
+TypeScript server SDK for the noti API. The runnable example snippet in `examples/snippet.ts` is covered by `pnpm --filter noti-sdk typecheck`, whose `tsconfig.json` includes the `examples` folder.
 
 ## Install and construct
 
 ```ts
-import { Noti } from "@noti/sdk";
+import { Noti } from "noti-sdk";
 
 const noti = new Noti({
   apiKey: "ns_live_...",
@@ -103,7 +103,7 @@ await noti.inApp.revokeSession({
 All failures throw `NotiError` with `status`, `code`, `title`, `detail`, and optional `fields` and `problem` properties. The error `message` is the `detail`.
 
 ```ts
-import { NotiError } from "@noti/sdk";
+import { NotiError } from "noti-sdk";
 
 try {
   await noti.subscribers.upsert({ externalId: "user_123" });

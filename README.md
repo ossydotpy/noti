@@ -2,7 +2,7 @@
 
 Headless notification service — push, SMS, and in-app — as one Go binary backed by a Postgres database you provision. One instance serves many projects, managed through the API and the `noti` CLI (`noti.yaml`).
 
-Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). SDKs: [`@noti/sdk`](./packages/sdk-ts/README.md), [`@noti/client`](./packages/client-web/README.md), [`noti-sdk`](./sdk-python/README.md). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), served live at `GET /openapi.json`.
+Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). SDKs: [`noti-sdk`](./packages/sdk-ts/README.md), [`noti-client`](./packages/client-web/README.md), [`noti-sdk`](./sdk-python/README.md). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), served live at `GET /openapi.json`.
 
 ## Quickstart
 
@@ -77,7 +77,7 @@ Go is pinned in `server/go.mod`; vendored dependencies make Docker builds networ
 ```bash
 cd server && go build -mod=vendor ./... && go vet ./...
 NOTI_TEST_DATABASE_URL="postgres://noti:noti@127.0.0.1:5434/noti?sslmode=disable" go test ./tests/integration/
-pnpm --filter @noti/sdk test && pnpm --filter @noti/client test && pnpm test:e2e
+pnpm --filter noti-sdk test && pnpm --filter noti-client test && pnpm test:e2e
 ```
 
 ## License

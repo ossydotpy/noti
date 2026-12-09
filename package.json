@@ -2,8 +2,8 @@
   "name": "noti-monorepo",
   "private": true,
   "scripts": {
-    "build": "pnpm --filter @noti/sdk build && pnpm --filter @noti/client build",
-    "typecheck": "pnpm --filter @noti/sdk typecheck && pnpm --filter @noti/client typecheck",
+    "build": "pnpm --filter noti-sdk build && pnpm --filter noti-client build",
+    "typecheck": "pnpm --filter noti-sdk typecheck && pnpm --filter noti-client typecheck",
     "openapi:fetch": "node packages/scripts/fetch-openapi.mjs",
     "test:e2e": "node packages/scripts/e2e-sdk.mjs"
   }

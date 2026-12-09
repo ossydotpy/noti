@@ -200,8 +200,8 @@ async function main() {
       const httpPort = ports.httpPort;
 
       await step("build-packages", async () => {
-        execFileSync("pnpm", ["--filter", "@noti/sdk", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
-        execFileSync("pnpm", ["--filter", "@noti/client", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
+        execFileSync("pnpm", ["--filter", "noti-sdk", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
+        execFileSync("pnpm", ["--filter", "noti-client", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
       }, true);
 
       await step("build-go", async () => {
