@@ -1,0 +1,50 @@
+name: Codegen drift
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+concurrency:
+  group: codegen-drift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sqlc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+      - name: Regenerate queries
+        working-directory: server
+        run: sqlc generate
+      - name: Fail on query drift
+        run: |
+          git add -A server/internal/store
+          git diff --cached --exit-code
+
+  openapi-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Regenerate OpenAPI types
+        run: pnpm --filter noti-sdk generate
+      - name: Fail on type drift
+        run: |
+          git add -A packages/sdk-ts/src/schema.d.ts
+          git diff --cached --exit-code -- packages/sdk-ts/src/schema.d.ts
