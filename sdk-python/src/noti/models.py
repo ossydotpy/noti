@@ -53,19 +53,19 @@ class Subscriber:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> Subscriber:
         return cls(
-            id=wire.get("id"),
-            project_id=wire.get("project_id"),
-            external_id=wire.get("external_id"),
+            id=wire["id"],
+            project_id=wire["project_id"],
+            external_id=wire["external_id"],
             first_name=wire.get("first_name"),
             last_name=wire.get("last_name"),
             email=wire.get("email"),
             phone_number=wire.get("phone_number"),
-            timezone=wire.get("timezone"),
-            locale=wire.get("locale"),
+            timezone=wire["timezone"],
+            locale=wire["locale"],
             data=wire.get("data"),
-            is_active=wire.get("is_active"),
-            created_at=wire.get("created_at"),
-            updated_at=wire.get("updated_at"),
+            is_active=wire["is_active"],
+            created_at=wire["created_at"],
+            updated_at=wire["updated_at"],
         )
 
 
@@ -83,14 +83,14 @@ class Device:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> Device:
         return cls(
-            id=wire.get("id"),
-            project_id=wire.get("project_id"),
-            subscriber_id=wire.get("subscriber_id"),
-            push_token=wire.get("push_token"),
-            platform=wire.get("platform"),
-            is_active=wire.get("is_active"),
-            created_at=wire.get("created_at"),
-            updated_at=wire.get("updated_at"),
+            id=wire["id"],
+            project_id=wire["project_id"],
+            subscriber_id=wire["subscriber_id"],
+            push_token=wire["push_token"],
+            platform=wire["platform"],
+            is_active=wire["is_active"],
+            created_at=wire["created_at"],
+            updated_at=wire["updated_at"],
         )
 
 
@@ -130,11 +130,11 @@ class DeliverySummary:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> DeliverySummary:
         return cls(
-            total=wire.get("total"),
-            pending=wire.get("pending"),
-            sent=wire.get("sent"),
-            delivered=wire.get("delivered"),
-            failed=wire.get("failed"),
+            total=wire["total"],
+            pending=wire["pending"],
+            sent=wire["sent"],
+            delivered=wire["delivered"],
+            failed=wire["failed"],
         )
 
 
@@ -162,36 +162,36 @@ class Delivery:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> Delivery:
         return cls(
-            id=wire.get("id"),
-            project_id=wire.get("project_id"),
-            notification_id=wire.get("notification_id"),
-            subscriber_id=wire.get("subscriber_id"),
+            id=wire["id"],
+            project_id=wire["project_id"],
+            notification_id=wire["notification_id"],
+            subscriber_id=wire["subscriber_id"],
             device_id=wire.get("device_id"),
-            channel=wire.get("channel"),
+            channel=wire["channel"],
             target_address=wire.get("target_address"),
-            status=wire.get("status"),
+            status=wire["status"],
             provider_id=wire.get("provider_id"),
             provider_msg_id=wire.get("provider_msg_id"),
             error_code=wire.get("error_code"),
             error_message=wire.get("error_message"),
-            retry_count=wire.get("retry_count"),
+            retry_count=wire["retry_count"],
             sent_at=wire.get("sent_at"),
             delivered_at=wire.get("delivered_at"),
             failed_at=wire.get("failed_at"),
-            created_at=wire.get("created_at"),
-            updated_at=wire.get("updated_at"),
+            created_at=wire["created_at"],
+            updated_at=wire["updated_at"],
         )
 
 
 def _notification_kwargs(wire: Mapping[str, Any]) -> dict[str, Any]:
     return {
-        "id": wire.get("id"),
-        "project_id": wire.get("project_id"),
-        "subscriber_id": wire.get("subscriber_id"),
+        "id": wire["id"],
+        "project_id": wire["project_id"],
+        "subscriber_id": wire["subscriber_id"],
         "channels": _list_or_empty(wire.get("channels")),
-        "priority": wire.get("priority"),
-        "status": wire.get("status"),
-        "fallback_to_sms": wire.get("fallback_to_sms"),
+        "priority": wire["priority"],
+        "status": wire["status"],
+        "fallback_to_sms": wire["fallback_to_sms"],
         "title": wire.get("title"),
         "body": wire.get("body"),
         "data_payload": _dict_or_empty(wire.get("data_payload")),
@@ -199,11 +199,11 @@ def _notification_kwargs(wire: Mapping[str, Any]) -> dict[str, Any]:
         "template_id": wire.get("template_id"),
         "scheduled_at": wire.get("scheduled_at"),
         "completed_at": wire.get("completed_at"),
-        "delivery_count": wire.get("delivery_count"),
-        "success_count": wire.get("success_count"),
-        "failure_count": wire.get("failure_count"),
-        "created_at": wire.get("created_at"),
-        "updated_at": wire.get("updated_at"),
+        "delivery_count": wire["delivery_count"],
+        "success_count": wire["success_count"],
+        "failure_count": wire["failure_count"],
+        "created_at": wire["created_at"],
+        "updated_at": wire["updated_at"],
     }
 
 
@@ -244,12 +244,9 @@ class NotificationDetail(NotificationAck):
 
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> NotificationDetail:
-        summary_wire = wire.get("delivery_summary")
-        if summary_wire is None:
-            summary_wire = {}
         return cls(
             **_notification_kwargs(wire),
-            delivery_summary=DeliverySummary.from_dict(summary_wire),
+            delivery_summary=DeliverySummary.from_dict(wire["delivery_summary"]),
             deliveries=[Delivery.from_dict(delivery) for delivery in _list_or_empty(wire.get("deliveries"))],
         )
 
@@ -264,9 +261,9 @@ class TopicSendResult:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> TopicSendResult:
         return cls(
-            topic_slug=wire.get("topic_slug"),
+            topic_slug=wire["topic_slug"],
             channels=_list_or_empty(wire.get("channels")),
-            subscriber_count=wire.get("subscriber_count"),
+            subscriber_count=wire["subscriber_count"],
             notification_ids=_list_or_empty(wire.get("notification_ids")),
         )
 
@@ -289,18 +286,18 @@ class Broadcast:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> Broadcast:
         return cls(
-            id=wire.get("id"),
-            project_id=wire.get("project_id"),
-            audience_type=wire.get("audience_type"),
+            id=wire["id"],
+            project_id=wire["project_id"],
+            audience_type=wire["audience_type"],
             channels=_list_or_empty(wire.get("channels")),
-            priority=wire.get("priority"),
-            status=wire.get("status"),
-            subscriber_count=wire.get("subscriber_count"),
-            notifications_created=wire.get("notifications_created"),
+            priority=wire["priority"],
+            status=wire["status"],
+            subscriber_count=wire["subscriber_count"],
+            notifications_created=wire["notifications_created"],
             scheduled_at=wire.get("scheduled_at"),
             completed_at=wire.get("completed_at"),
-            created_at=wire.get("created_at"),
-            updated_at=wire.get("updated_at"),
+            created_at=wire["created_at"],
+            updated_at=wire["updated_at"],
         )
 
 
@@ -316,12 +313,12 @@ class SessionTokens:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> SessionTokens:
         return cls(
-            access_token=wire.get("access_token"),
-            refresh_token=wire.get("refresh_token"),
-            token_type=wire.get("token_type"),
-            expires_in=wire.get("expires_in"),
-            subscriber_id=wire.get("subscriber_id"),
-            external_id=wire.get("external_id"),
+            access_token=wire["access_token"],
+            refresh_token=wire["refresh_token"],
+            token_type=wire["token_type"],
+            expires_in=wire["expires_in"],
+            subscriber_id=wire["subscriber_id"],
+            external_id=wire["external_id"],
         )
 
 
@@ -337,9 +334,9 @@ class RevokeResult:
     @classmethod
     def from_dict(cls, wire: Mapping[str, Any]) -> RevokeResult:
         return cls(
-            revoked_count=wire.get("revoked_count"),
-            subscriber_id=wire.get("subscriber_id"),
-            external_id=wire.get("external_id"),
+            revoked_count=wire["revoked_count"],
+            subscriber_id=wire["subscriber_id"],
+            external_id=wire["external_id"],
         )
 
 

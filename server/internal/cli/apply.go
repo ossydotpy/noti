@@ -384,7 +384,7 @@ func reconcileProject(ctx context.Context, queries *store.Queries, project desir
 		counts.add(action)
 	}
 	existingProject, err := queries.GetProjectBySlug(ctx, project.Slug)
-	projectID := pgtype.UUID{}
+	var projectID pgtype.UUID
 	if errors.Is(err, pgx.ErrNoRows) {
 		if dryRun {
 			record(fmt.Sprintf("project %s: created", project.Slug), "created")
