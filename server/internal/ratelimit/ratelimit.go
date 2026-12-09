@@ -19,7 +19,10 @@ type Bucket struct {
 	capacity        float64
 	refillPerSecond float64
 	states          map[string]*keyState
+	now             func() time.Time
 }
+
+const maxTrackedBuckets = 1024
 
 func NewBucket(limitPerMin int) *Bucket {
 	capacity := float64(limitPerMin)
@@ -27,13 +30,27 @@ func NewBucket(limitPerMin int) *Bucket {
 		capacity:        capacity,
 		refillPerSecond: capacity / 60,
 		states:          map[string]*keyState{},
+		now:             time.Now,
+	}
+}
+
+func (b *Bucket) evictIdle(now time.Time) {
+	if len(b.states) <= maxTrackedBuckets || b.refillPerSecond <= 0 {
+		return
+	}
+	idleFor := time.Duration(b.capacity / b.refillPerSecond * float64(time.Second))
+	for key, state := range b.states {
+		if now.Sub(state.last) >= idleFor {
+			delete(b.states, key)
+		}
 	}
 }
 
 func (b *Bucket) Allow(key string) (bool, int) {
-	now := time.Now()
+	now := b.now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.evictIdle(now)
 	state, present := b.states[key]
 	if !present {
 		state = &keyState{tokens: b.capacity, last: now}
@@ -77,7 +94,7 @@ func ClientIP(r *http.Request) string {
 	if forwarded != "" {
 		for _, hop := range strings.Split(forwarded, ",") {
 			ip := strings.TrimSpace(hop)
-			if ip != "" {
+			if ip != "" && net.ParseIP(ip) != nil {
 				return ip
 			}
 		}
