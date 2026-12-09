@@ -338,11 +338,15 @@ export interface components {
         };
         BroadcastRequestBody: {
             audience?: components["schemas"]["BroadcastAudienceInput"];
-            channels?: string[] | null;
+            channels?: ("push" | "sms" | "in_app")[] | null;
             content?: components["schemas"]["SendContent"];
             fallback_to_sms?: boolean;
             in_app?: components["schemas"]["InAppOverrides"];
-            priority?: string;
+            /**
+             * @default normal
+             * @enum {string}
+             */
+            priority: "high" | "normal";
             /** Format: date-time */
             scheduled_at?: string;
             template_id?: string;
@@ -353,7 +357,7 @@ export interface components {
         };
         BroadcastResponse: {
             audience_type: string;
-            channels: string[] | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
             /** Format: date-time */
             completed_at: string | null;
             /** Format: date-time */
@@ -361,11 +365,13 @@ export interface components {
             id: string;
             /** Format: int32 */
             notifications_created: number;
-            priority: string;
+            /** @enum {string} */
+            priority: "high" | "normal";
             project_id: string;
             /** Format: date-time */
             scheduled_at: string | null;
-            status: string;
+            /** @enum {string} */
+            status: "pending" | "fanning_out" | "completed" | "failed" | "cancelled";
             /** Format: int32 */
             subscriber_count: number;
             /** Format: date-time */
@@ -385,7 +391,8 @@ export interface components {
             subscriber_external_id?: string;
         };
         DeliveryResponse: {
-            channel: string;
+            /** @enum {string} */
+            channel: "push" | "sms" | "in_app";
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -404,7 +411,8 @@ export interface components {
             retry_count: number;
             /** Format: date-time */
             sent_at: string | null;
-            status: string;
+            /** @enum {string} */
+            status: "pending" | "sent" | "delivered" | "failed";
             subscriber_id: string;
             target_address: string | null;
             /** Format: date-time */
@@ -476,7 +484,7 @@ export interface components {
         };
         NotificationDetailResponse: {
             body: string | null;
-            channels: string[] | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
             /** Format: date-time */
             completed_at: string | null;
             /** Format: date-time */
@@ -493,11 +501,13 @@ export interface components {
             fallback_to_sms: boolean;
             id: string;
             image_url: string | null;
-            priority: string;
+            /** @enum {string} */
+            priority: "high" | "normal";
             project_id: string;
             /** Format: date-time */
             scheduled_at: string | null;
-            status: string;
+            /** @enum {string} */
+            status: "scheduled" | "pending" | "processing" | "completed" | "failed";
             subscriber_id: string;
             /** Format: int32 */
             success_count: number;
@@ -508,7 +518,7 @@ export interface components {
         };
         NotificationResponse: {
             body: string | null;
-            channels: string[] | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
             /** Format: date-time */
             completed_at: string | null;
             /** Format: date-time */
@@ -523,11 +533,13 @@ export interface components {
             fallback_to_sms: boolean;
             id: string;
             image_url: string | null;
-            priority: string;
+            /** @enum {string} */
+            priority: "high" | "normal";
             project_id: string;
             /** Format: date-time */
             scheduled_at: string | null;
-            status: string;
+            /** @enum {string} */
+            status: "scheduled" | "pending" | "processing" | "completed" | "failed";
             subscriber_id: string;
             /** Format: int32 */
             success_count: number;
@@ -570,11 +582,15 @@ export interface components {
             title?: string;
         };
         SendRequestBody: {
-            channels?: string[] | null;
+            channels?: ("push" | "sms" | "in_app")[] | null;
             content?: components["schemas"]["SendContent"];
             fallback_to_sms?: boolean;
             in_app?: components["schemas"]["InAppOverrides"];
-            priority?: string;
+            /**
+             * @default normal
+             * @enum {string}
+             */
+            priority: "high" | "normal";
             /** Format: date-time */
             scheduled_at?: string;
             subscriber_external_id?: string;
@@ -666,7 +682,7 @@ export interface components {
             topic?: string;
         };
         TopicsSendResponse: {
-            channels: string[] | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
             notification_ids: string[] | null;
             /** Format: int64 */
             subscriber_count: number;

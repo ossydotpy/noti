@@ -45,9 +45,9 @@ type NotificationResponse struct {
 	ID            string         `json:"id"`
 	ProjectID     string         `json:"project_id"`
 	SubscriberID  string         `json:"subscriber_id"`
-	Channels      []string       `json:"channels"`
-	Priority      string         `json:"priority"`
-	Status        string         `json:"status"`
+	Channels      []string       `json:"channels" enum:"push,sms,in_app"`
+	Priority      string         `json:"priority" enum:"high,normal"`
+	Status        string         `json:"status" enum:"scheduled,pending,processing,completed,failed"`
 	FallbackToSMS bool           `json:"fallback_to_sms"`
 	Title         *string        `json:"title"`
 	Body          *string        `json:"body"`
@@ -67,9 +67,9 @@ type BroadcastResponse struct {
 	ID                   string     `json:"id"`
 	ProjectID            string     `json:"project_id"`
 	AudienceType         string     `json:"audience_type"`
-	Channels             []string   `json:"channels"`
-	Priority             string     `json:"priority"`
-	Status               string     `json:"status"`
+	Channels             []string   `json:"channels" enum:"push,sms,in_app"`
+	Priority             string     `json:"priority" enum:"high,normal"`
+	Status               string     `json:"status" enum:"pending,fanning_out,completed,failed,cancelled"`
 	SubscriberCount      int32      `json:"subscriber_count"`
 	NotificationsCreated int32      `json:"notifications_created"`
 	ScheduledAt          *time.Time `json:"scheduled_at"`
@@ -92,9 +92,9 @@ type DeliveryResponse struct {
 	NotificationID string     `json:"notification_id"`
 	SubscriberID   string     `json:"subscriber_id"`
 	DeviceID       *string    `json:"device_id"`
-	Channel        string     `json:"channel"`
+	Channel        string     `json:"channel" enum:"push,sms,in_app"`
 	TargetAddress  *string    `json:"target_address"`
-	Status         string     `json:"status"`
+	Status         string     `json:"status" enum:"pending,sent,delivered,failed"`
 	ProviderID     *string    `json:"provider_id"`
 	ProviderMsgID  *string    `json:"provider_msg_id"`
 	ErrorCode      *string    `json:"error_code"`

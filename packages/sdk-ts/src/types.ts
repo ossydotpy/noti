@@ -13,6 +13,12 @@ export type WireListBroadcasts = components["schemas"]["ListBroadcastsBody"];
 export type WireSession = components["schemas"]["SessionResponseBody"];
 export type WireRevokeSession = components["schemas"]["RevokeSessionResponseBody"];
 
+export type Channel = "push" | "sms" | "in_app";
+export type Priority = "high" | "normal";
+export type NotificationStatus = "scheduled" | "pending" | "processing" | "completed" | "failed";
+export type DeliveryStatus = "pending" | "sent" | "delivered" | "failed";
+export type BroadcastStatus = "pending" | "fanning_out" | "completed" | "failed" | "cancelled";
+
 export interface Subscriber {
   id: string;
   projectId: string;
@@ -78,9 +84,9 @@ export interface Notification {
   id: string;
   projectId: string;
   subscriberId: string;
-  channels: string[];
-  priority: string;
-  status: string;
+  channels: Channel[];
+  priority: Priority;
+  status: NotificationStatus;
   fallbackToSms: boolean;
   title: string | null;
   body: string | null;
@@ -102,9 +108,9 @@ export interface Delivery {
   notificationId: string;
   subscriberId: string;
   deviceId: string | null;
-  channel: string;
+  channel: Channel;
   targetAddress: string | null;
-  status: string;
+  status: DeliveryStatus;
   providerId: string | null;
   providerMsgId: string | null;
   errorCode: string | null;
@@ -144,8 +150,8 @@ export interface InAppOverridesInput {
 }
 
 export interface SendInputBase {
-  channels: string[];
-  priority?: "high" | "normal";
+  channels: Channel[];
+  priority?: Priority;
   fallbackToSms?: boolean;
   scheduledAt?: string;
   templateVariables?: Record<string, unknown>;
@@ -197,7 +203,7 @@ export type TopicsSendInput = { slug: string } &
 
 export interface TopicsSendResult {
   topicSlug: string;
-  channels: string[];
+  channels: Channel[];
   subscriberCount: number;
   notificationIds: string[];
 }
@@ -251,9 +257,9 @@ export interface Broadcast {
   id: string;
   projectId: string;
   audienceType: string;
-  channels: string[];
-  priority: string;
-  status: string;
+  channels: Channel[];
+  priority: Priority;
+  status: BroadcastStatus;
   subscriberCount: number;
   notificationsCreated: number;
   scheduledAt: string | null;

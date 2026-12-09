@@ -25,12 +25,12 @@ type BroadcastAudienceInput struct {
 
 type BroadcastRequestBody struct {
 	Audience          *BroadcastAudienceInput `json:"audience,omitempty"`
-	Channels          []string                `json:"channels,omitempty"`
+	Channels          []string                `json:"channels,omitempty" enum:"push,sms,in_app"`
 	Content           *SendContent            `json:"content,omitempty"`
 	TemplateID        *string                 `json:"template_id,omitempty"`
 	TemplateName      *string                 `json:"template_name,omitempty"`
 	TemplateVariables map[string]any          `json:"template_variables,omitempty"`
-	Priority          string                  `json:"priority,omitempty"`
+	Priority          *string                 `json:"priority,omitempty" enum:"high,normal" default:"normal"`
 	FallbackToSMS     bool                    `json:"fallback_to_sms,omitempty"`
 	ScheduledAt       *time.Time              `json:"scheduled_at,omitempty"`
 	InApp             *InAppOverrides         `json:"in_app,omitempty"`
