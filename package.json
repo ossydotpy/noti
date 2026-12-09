@@ -1,6 +1,9 @@
 {
   "name": "noti-monorepo",
   "private": true,
+  "engines": {
+    "pnpm": ">=11.22.0"
+  },
   "scripts": {
     "build": "pnpm --filter noti-sdk build && pnpm --filter noti-client build",
     "typecheck": "pnpm --filter noti-sdk typecheck && pnpm --filter noti-client typecheck",

@@ -1,4 +1,10 @@
 packages:
   - 'packages/*'
+catalog:
+  typescript: ^6.0.3
+catalogMode: prefer
+peerDependencyRules:
+  allowedVersions:
+    typescript: ^6.0.0
 allowBuilds:
   esbuild: true
