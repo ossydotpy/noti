@@ -30,6 +30,7 @@ def test_problem_errors_preserve_fields_and_absent_fields_map_to_none(harness):
         "platform": "platform is invalid",
         "push_token": "push_token is required",
     }
+    assert error.problem is not None
     assert error.problem["code"] == "validation_failed"
     assert error.problem["type"] == "about:blank"
     assert "validation_failed" in str(error)

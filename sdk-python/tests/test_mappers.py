@@ -10,7 +10,9 @@
 # broadcasts list builds the cursor query and cancel posts to the cancel URL
 # session mint and revoke map token and count fields and omit unset expiry fields
 # base_url trailing slash is trimmed from request urls and every request carries authorization and JSON content type
+# a response missing a required wire field raises KeyError instead of constructing a typed object holding None
 import httpx
+import pytest
 
 from noti import InAppOverrides, NotificationContent
 from conftest import (
@@ -298,6 +300,19 @@ def test_session_mint_and_revoke_map_response_fields(harness):
     assert revoked.revoked_count == 2
     assert revoked.subscriber_id == "sub-1"
     assert revoked.external_id == "user_123"
+
+
+def test_missing_required_wire_field_raises_key_error(harness):
+    broken_subscriber_wire = subscriber_wire()
+    del broken_subscriber_wire["id"]
+    harness.queue(json_response(broken_subscriber_wire, status=201))
+    with pytest.raises(KeyError):
+        harness.client().subscribers.upsert(external_id="user_123")
+    broken_detail_wire = notification_detail_wire()
+    del broken_detail_wire["delivery_summary"]
+    harness.queue(json_response(broken_detail_wire))
+    with pytest.raises(KeyError):
+        harness.client().notifications.get("notif-1")
 
 
 def test_base_url_trailing_slash_trimmed_and_auth_headers_sent(harness):
