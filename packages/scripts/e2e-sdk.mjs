@@ -268,10 +268,15 @@ async function main() {
 
       await step("apply", async () => {
         const applyPath = join(workdir, "apply.yaml");
-        await writeFile(applyPath, "projects:\n  - slug: e2e\n    name: E2E\n    topics:\n      - name: Announcements\n        slug: announcements\n", "utf8");
+        await writeFile(applyPath, "projects:\n  - slug: e2e\n    name: E2E\n", "utf8");
         const result = await execOk(binaryPath, ["apply", "-f", "apply.yaml"], { cwd: workdir, env: serverEnv, encoding: "utf8" });
         const output = `${result.stdout}\n${result.stderr}`;
-        assert(output.includes("topic announcements: created"), `apply output missing topic announcements created: ${output.trim()}`);
+        assert(output.includes("project e2e: unchanged"), `apply output missing project e2e unchanged: ${output.trim()}`);
+      });
+
+      await step("topic-create", async () => {
+        const topicResult = await execOk(binaryPath, ["topic", "create", "--project", "e2e", "--name", "Announcements", "--slug", "announcements"], { cwd: workdir, env: serverEnv, encoding: "utf8" });
+        assert(topicResult.stdout.includes("created topic announcements"), `topic create output missing created topic announcements: ${topicResult.stdout.trim()}`);
       });
 
       await step("serve", async () => {

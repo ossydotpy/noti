@@ -1,6 +1,6 @@
 # noti
 
-Headless notification service — push, SMS, and in-app — as one Go binary backed by a Postgres database you provision. One instance serves many projects, managed through the API and the `noti` CLI (`noti.yaml`).
+Headless notification service — push, SMS, and in-app — as one Go binary backed by a Postgres database you provision. One instance serves many projects. Runtime operations go through the API; deployment configuration lives in the environment and `noti.yaml`; project data (templates, topics, keys) lives in the database, managed with the `noti` CLI.
 
 Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). SDKs: [`noti-sdk`](./packages/sdk-ts/README.md), [`noti-client`](./packages/client-web/README.md), [`noti-sdk`](./sdk-python/README.md). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), served live at `GET /openapi.json`.
 
@@ -45,11 +45,17 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
 
 ## Configuration
 
-Environment-only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30). `noti doctor` validates the live configuration. Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
+Three layers, three homes:
+
+- **Server** — environment only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30). `noti doctor` validates the live configuration.
+- **Projects and providers** — `noti.yaml`, reconciled with `noti apply` (below). This is deployment configuration: which projects exist and how each one sends.
+- **Templates, topics, and API keys** — project data in the database, managed with CLI commands (below), never in `noti.yaml`.
+
+Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
 
 ## noti.yaml
 
-`noti apply -f noti.yaml` reconciles projects, providers, templates, and topics. Quote braced references (`"${VAR}"`):
+`noti apply -f noti.yaml` creates or updates the projects and providers declared in the file, reporting each as created, updated, or unchanged; `--dry-run` prints the plan without writing. `noti init` writes a starter file with your first project and an Expo provider stub. Provider types are `expo`, `fcm`, `apns`, `arkesel`, and `hubtel`; `config` holds each provider's non-secret settings (for example `sender_id` for SMS, `project_id`/`client_email` for FCM, `team_id`/`key_id`/`bundle_id` for APNs), and `secrets` maps each required secret to the environment variable the server reads it from. Quote braced references (`"${VAR}"`); the named variable must be set where `apply` runs.
 
 ```yaml
 projects:
@@ -62,12 +68,32 @@ projects:
         config: {sender_id: MyApp}
         secrets:
           api_key: "${ARKESEL_API_KEY}"
-    templates:
-      - name: welcome
-        channel: "*"
-        content: {title: Welcome, body: Hello}
-    topics:
-      - {name: Announcements, slug: announcements}
+```
+
+Files with `templates:` or `topics:` keys are rejected: that content moved to the database (next section), and a stale key would otherwise silently stop being applied.
+
+## Templates and topics
+
+Templates are versioned rows. Push one from a file; changed content creates a new version, an identical push is unchanged, and a description-only change does not bump the version:
+
+```bash
+noti template push --project my-app --file welcome.yaml
+noti template list --project my-app
+```
+
+```yaml
+name: welcome
+channel: "*"
+content:
+  title: Welcome
+  body: "Hello {{user.name}}"
+```
+
+`channel` is `push`, `sms`, or `*` (both); `content` takes `title`, `body`, `image_url`, and `data_payload`. Topics are simpler — created in the database under a project, slug derived from the name when omitted:
+
+```bash
+noti topic create --project my-app --name Announcements
+noti topic list --project my-app
 ```
 
 ## Development

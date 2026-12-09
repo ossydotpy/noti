@@ -1,9 +1,9 @@
 // init_writes_starter_yaml_and_prints_key_once
 // init_refuses_to_overwrite_existing_yaml_but_still_creates_project_and_key
-// apply_creates_project_provider_template_topic_and_rows_match
-// apply_rerun_reports_all_unchanged_and_template_version_not_bumped
-// apply_changed_template_content_bumps_version_exactly_once
-// apply_description_only_template_change_updates_without_version_bump
+// apply_creates_project_and_provider_with_rows_matching
+// apply_rerun_reports_all_unchanged
+// apply_rejects_templates_key_with_zero_writes
+// apply_rejects_topics_key_with_zero_writes
 // apply_dry_run_writes_nothing
 // apply_missing_env_secret_fails_naming_variable_with_zero_writes
 // apply_reports_unknown_type_invalid_config_and_missing_secret_together
@@ -93,20 +93,6 @@ func TestApply(t *testing.T) {
 			t.Fatalf("project %s: got err %v, want absent", slug, err)
 		}
 	}
-	latestTemplate := func(t *testing.T, projectID pgtype.UUID, name string) store.Template {
-		t.Helper()
-		templates, err := queries.ListTemplatesByProject(ctx, projectID)
-		if err != nil {
-			t.Fatalf("list templates: %v", err)
-		}
-		for _, template := range templates {
-			if template.Name == name {
-				return template
-			}
-		}
-		t.Fatalf("template %s not found", name)
-		return store.Template{}
-	}
 	tableCount := func(t *testing.T, table string) int {
 		t.Helper()
 		var count int
@@ -127,13 +113,31 @@ func TestApply(t *testing.T) {
 		}
 		return provider, refs
 	}
+	mustRejectApplyKey := func(t *testing.T, slug string, legacyBlock string, namedKey string) {
+		t.Helper()
+		dir := t.TempDir()
+		path := writeFile(t, dir, "legacy.yaml", fmt.Sprintf(`projects:
+  - slug: %s
+    name: Reject App
+    providers:
+      - type: expo
+        name: production
+        config: {}
+        secrets:
+          access_token: ${APPLY_EXPO_TOKEN}
+%s`, slug, legacyBlock))
+		stdout, stderr, err := runBinary(t, dir, []string{"apply", "-f", path}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
+		if err == nil {
+			t.Fatalf("apply with %s key unexpectedly succeeded:\n%s\n%s", namedKey, stdout, stderr)
+		}
+		if !strings.Contains(stderr, namedKey) {
+			t.Fatalf("rejection stderr %q does not name the %s key", stderr, namedKey)
+		}
+		projectAbsent(t, slug)
+	}
 	lifecycleDir := t.TempDir()
 	lifecyclePath := filepath.Join(lifecycleDir, "apply.yaml")
-	lifecycleYAML := func(secretRef string, body string, withDescription bool) string {
-		descriptionLine := ""
-		if withDescription {
-			descriptionLine = "        description: A warm welcome\n"
-		}
+	lifecycleYAML := func(secretRef string) string {
 		return fmt.Sprintf(`projects:
   - slug: apply-app
     name: Apply App
@@ -144,13 +148,7 @@ func TestApply(t *testing.T) {
         config: {}
         secrets:
           access_token: %s
-    templates:
-      - name: welcome
-        channel: "*"
-%s        content: {title: "Welcome", body: "%s"}
-    topics:
-      - {name: My Topic}
-`, secretRef, descriptionLine, body)
+`, secretRef)
 	}
 
 	t.Run("init_writes_starter_yaml_and_prints_key_once", func(t *testing.T) {
@@ -167,6 +165,9 @@ func TestApply(t *testing.T) {
 		}
 		if !strings.Contains(string(content), "init-app") || !strings.Contains(string(content), "expo") {
 			t.Fatalf("starter noti.yaml missing slug or expo stub:\n%s", content)
+		}
+		if strings.Contains(string(content), "templates:") || strings.Contains(string(content), "topics:") {
+			t.Fatalf("starter noti.yaml carries templates or topics, which are managed outside noti.yaml:\n%s", content)
 		}
 		project := mustProject(t, "init-app")
 		var keyCount int
@@ -205,8 +206,8 @@ func TestApply(t *testing.T) {
 		}
 	})
 
-	t.Run("apply_creates_project_provider_template_topic_and_rows_match", func(t *testing.T) {
-		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN}", "Hello", false)), 0o644); err != nil {
+	t.Run("apply_creates_project_and_provider_with_rows_matching", func(t *testing.T) {
+		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN}")), 0o644); err != nil {
 			t.Fatalf("write lifecycle apply file: %v", err)
 		}
 		stdout, stderr, err := runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
@@ -225,68 +226,33 @@ func TestApply(t *testing.T) {
 		if strings.Contains(string(provider.SecretEnvRefs), "expo-token-value-123") {
 			t.Fatalf("expo provider secret_env_refs stores the env value: %s", provider.SecretEnvRefs)
 		}
-		template := latestTemplate(t, project.ID, "welcome")
-		if template.Version != 1 {
-			t.Fatalf("welcome template version: got %d, want 1", template.Version)
-		}
-		var content map[string]any
-		if err := json.Unmarshal(template.Content, &content); err != nil {
-			t.Fatalf("decode welcome content: %v", err)
-		}
-		if content["body"] != "Hello" {
-			t.Fatalf("welcome content body: got %v, want Hello", content["body"])
-		}
-		topic, err := queries.GetTopicByNaturalKey(ctx, store.GetTopicByNaturalKeyParams{ProjectID: project.ID, Slug: "my-topic"})
-		if err != nil {
-			t.Fatalf("get derived topic: %v", err)
-		}
-		if topic.Name != "My Topic" {
-			t.Fatalf("derived topic name: got %q, want %q", topic.Name, "My Topic")
+		if tableCount(t, "templates") != 0 || tableCount(t, "topics") != 0 {
+			t.Fatalf("apply wrote templates or topics: templates=%d topics=%d, want 0 and 0", tableCount(t, "templates"), tableCount(t, "topics"))
 		}
 	})
 
-	t.Run("apply_rerun_reports_all_unchanged_and_template_version_not_bumped", func(t *testing.T) {
+	t.Run("apply_rerun_reports_all_unchanged", func(t *testing.T) {
 		stdout, stderr, err := runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
 		mustSucceed(t, stdout, stderr, err)
-		project := mustProject(t, "apply-app")
-		if template := latestTemplate(t, project.ID, "welcome"); template.Version != 1 {
-			t.Fatalf("welcome template version after rerun: got %d, want 1", template.Version)
+		for _, want := range []string{"project apply-app: unchanged", "provider expo/production: unchanged"} {
+			if !strings.Contains(stdout, want) {
+				t.Fatalf("rerun stdout missing %q:\n%s", want, stdout)
+			}
 		}
 	})
 
-	t.Run("apply_changed_template_content_bumps_version_exactly_once", func(t *testing.T) {
-		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN}", "Hello again", false)), 0o644); err != nil {
-			t.Fatalf("write lifecycle apply file: %v", err)
-		}
-		stdout, stderr, err := runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
-		mustSucceed(t, stdout, stderr, err)
-		project := mustProject(t, "apply-app")
-		if template := latestTemplate(t, project.ID, "welcome"); template.Version != 2 {
-			t.Fatalf("welcome template version after content change: got %d, want 2", template.Version)
-		}
-		stdout, stderr, err = runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
-		mustSucceed(t, stdout, stderr, err)
-		if template := latestTemplate(t, project.ID, "welcome"); template.Version != 2 {
-			t.Fatalf("welcome template version after stable rerun: got %d, want 2", template.Version)
-		}
+	t.Run("apply_rejects_templates_key_with_zero_writes", func(t *testing.T) {
+		mustRejectApplyKey(t, "reject-templates-app", `    templates:
+      - name: welcome
+        channel: "*"
+        content: {title: "Welcome", body: "Hello"}
+`, "templates")
 	})
 
-	t.Run("apply_description_only_template_change_updates_without_version_bump", func(t *testing.T) {
-		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN}", "Hello again", true)), 0o644); err != nil {
-			t.Fatalf("write lifecycle apply file: %v", err)
-		}
-		stdout, stderr, err := runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
-		mustSucceed(t, stdout, stderr, err)
-		project := mustProject(t, "apply-app")
-		template := latestTemplate(t, project.ID, "welcome")
-		if template.Version != 2 {
-			t.Fatalf("welcome template version after description change: got %d, want 2", template.Version)
-		}
-		if !template.Description.Valid || template.Description.String != "A warm welcome" {
-			t.Fatalf("welcome description: got %+v, want A warm welcome", template.Description)
-		}
-		stdout, stderr, err = runBinary(t, lifecycleDir, []string{"apply", "-f", lifecyclePath}, []string{"APPLY_EXPO_TOKEN=expo-token-value-123"})
-		mustSucceed(t, stdout, stderr, err)
+	t.Run("apply_rejects_topics_key_with_zero_writes", func(t *testing.T) {
+		mustRejectApplyKey(t, "reject-topics-app", `    topics:
+      - {name: Announcements, slug: announcements}
+`, "topics")
 	})
 
 	t.Run("apply_dry_run_writes_nothing", func(t *testing.T) {
@@ -300,12 +266,6 @@ func TestApply(t *testing.T) {
         config: {}
         secrets:
           access_token: ${APPLY_EXPO_TOKEN}
-    templates:
-      - name: welcome
-        channel: "*"
-        content: {title: "Welcome", body: "Hello"}
-    topics:
-      - {name: Announcements, slug: announcements}
 `)
 		beforeProjects := tableCount(t, "projects")
 		beforeProviders := tableCount(t, "providers")
@@ -330,12 +290,6 @@ func TestApply(t *testing.T) {
         config: {}
         secrets:
           access_token: ${MISSING_EXPO_TOKEN}
-    templates:
-      - name: welcome
-        channel: "*"
-        content: {title: "Welcome", body: "Hello"}
-    topics:
-      - {name: Announcements, slug: announcements}
 `)
 		stdout, stderr, err := runBinary(t, dir, []string{"apply", "-f", path}, nil)
 		if err == nil {
@@ -381,7 +335,7 @@ func TestApply(t *testing.T) {
 	})
 
 	t.Run("apply_provider_secret_ref_change_updates_refs_names_only", func(t *testing.T) {
-		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN_ROTATED}", "Hello again", true)), 0o644); err != nil {
+		if err := os.WriteFile(lifecyclePath, []byte(lifecycleYAML("${APPLY_EXPO_TOKEN_ROTATED}")), 0o644); err != nil {
 			t.Fatalf("write lifecycle apply file: %v", err)
 		}
 		sentinel := "sentinel-secret-value-do-not-store"
