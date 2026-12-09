@@ -6,6 +6,8 @@
 # send with template_id or template_name maps the variant field and omits the other variant fields
 # notification detail maps delivery summary and deliveries and maps null deliveries to an empty list
 # topics send encodes the slug in the URL and maps null channels and notification ids to empty lists
+# broadcasts create posts to /broadcasts with the audience and maps the response fields
+# broadcasts list builds the cursor query and cancel posts to the cancel URL
 # session mint and revoke map token and count fields and omit unset expiry fields
 # base_url trailing slash is trimmed from request urls and every request carries authorization and JSON content type
 import httpx
@@ -209,6 +211,73 @@ def test_topics_send_encodes_slug_and_maps_null_lists(harness):
     assert result.channels == []
     assert result.subscriber_count == 3
     assert result.notification_ids == []
+
+
+def test_broadcasts_create_posts_audience_and_maps_response(harness):
+    harness.queue(
+        json_response(
+            {
+                "id": "bc-1",
+                "project_id": "proj-1",
+                "audience_type": "all",
+                "channels": ["in_app"],
+                "priority": "normal",
+                "status": "pending",
+                "subscriber_count": 42,
+                "notifications_created": 0,
+                "scheduled_at": None,
+                "completed_at": None,
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:00:00Z",
+            },
+            status=202,
+        )
+    )
+    result = harness.client().broadcasts.create(
+        channels=["in_app"],
+        content=NotificationContent(title="T", body="B"),
+        audience_type="all",
+    )
+    assert str(harness.requests[0].url) == "https://api.example.test/api/v1/broadcasts"
+    assert harness.requests[0].method == "POST"
+    assert body_of(harness.requests[0]) == {
+        "channels": ["in_app"],
+        "fallback_to_sms": False,
+        "audience": {"type": "all"},
+        "content": {"title": "T", "body": "B"},
+    }
+    assert result.id == "bc-1"
+    assert result.audience_type == "all"
+    assert result.subscriber_count == 42
+    assert result.notifications_created == 0
+
+
+def test_broadcasts_list_and_cancel(harness):
+    wire = {
+        "id": "bc-1",
+        "project_id": "proj-1",
+        "audience_type": "all",
+        "channels": ["in_app"],
+        "priority": "normal",
+        "status": "pending",
+        "subscriber_count": 42,
+        "notifications_created": 0,
+        "scheduled_at": None,
+        "completed_at": None,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    harness.queue(json_response({"data": [wire], "next_cursor": "cur-1"}))
+    harness.queue(json_response({**wire, "status": "cancelled"}))
+    client = harness.client()
+    page = client.broadcasts.list(cursor="cur-0", limit=1)
+    assert str(harness.requests[0].url) == "https://api.example.test/api/v1/broadcasts?cursor=cur-0&limit=1"
+    assert page.next_cursor == "cur-1"
+    assert page.data[0].id == "bc-1"
+    cancelled = client.broadcasts.cancel("bc-1")
+    assert str(harness.requests[1].url) == "https://api.example.test/api/v1/broadcasts/bc-1/cancel"
+    assert harness.requests[1].method == "POST"
+    assert cancelled.status == "cancelled"
 
 
 def test_session_mint_and_revoke_map_response_fields(harness):

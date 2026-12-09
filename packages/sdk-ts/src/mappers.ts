@@ -15,6 +15,8 @@ import type {
   Subscriber,
   SubscriberDetail,
   SubscriberInput,
+  Broadcast,
+  BroadcastInput,
   TopicsSendInput,
   TopicsSendResult,
   WireDelivery,
@@ -25,6 +27,7 @@ import type {
   WireSession,
   WireSubscriber,
   WireSubscriberDetail,
+  WireBroadcast,
   WireTopicsSend,
 } from "./types.js";
 
@@ -182,6 +185,23 @@ export function topicsSendFromWire(wire: WireTopicsSend): TopicsSendResult {
   };
 }
 
+export function broadcastFromWire(wire: WireBroadcast): Broadcast {
+  return {
+    id: wire.id,
+    projectId: wire.project_id,
+    audienceType: wire.audience_type,
+    channels: wire.channels ?? [],
+    priority: wire.priority,
+    status: wire.status,
+    subscriberCount: wire.subscriber_count,
+    notificationsCreated: wire.notifications_created,
+    scheduledAt: wire.scheduled_at,
+    completedAt: wire.completed_at,
+    createdAt: wire.created_at,
+    updatedAt: wire.updated_at,
+  };
+}
+
 export function sessionFromWire(wire: WireSession): Session {
   return {
     accessToken: wire.access_token,
@@ -277,6 +297,20 @@ export function notificationSendToWire(input: SendInput): Record<string, unknown
 
 export function topicSendToWire(input: TopicsSendInput): Record<string, unknown> {
   const wire: Record<string, unknown> = {};
+  applySendFields(wire, input);
+  applySendVariant(wire, input);
+  return wire;
+}
+
+export function broadcastToWire(input: BroadcastInput): Record<string, unknown> {
+  const wire: Record<string, unknown> = {};
+  if (input.audience !== undefined) {
+    const audience: Record<string, unknown> = {};
+    if (input.audience.type !== undefined) {
+      audience.type = input.audience.type;
+    }
+    wire.audience = audience;
+  }
   applySendFields(wire, input);
   applySendVariant(wire, input);
   return wire;

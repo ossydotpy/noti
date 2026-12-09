@@ -8,6 +8,8 @@ export type WireNotificationDetail = components["schemas"]["NotificationDetailRe
 export type WireDelivery = components["schemas"]["DeliveryResponse"];
 export type WireListSubscribers = components["schemas"]["ListSubscribersBody"];
 export type WireTopicsSend = components["schemas"]["TopicsSendResponse"];
+export type WireBroadcast = components["schemas"]["BroadcastResponse"];
+export type WireListBroadcasts = components["schemas"]["ListBroadcastsBody"];
 export type WireSession = components["schemas"]["SessionResponseBody"];
 export type WireRevokeSession = components["schemas"]["RevokeSessionResponseBody"];
 
@@ -246,6 +248,58 @@ export interface NotificationsApi {
 
 export interface TopicsApi {
   send(input: TopicsSendInput): Promise<TopicsSendResult>;
+}
+
+export interface Broadcast {
+  id: string;
+  projectId: string;
+  audienceType: string;
+  channels: string[];
+  priority: string;
+  status: string;
+  subscriberCount: number;
+  notificationsCreated: number;
+  scheduledAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BroadcastInput = { audience?: { type?: string } } &
+  SendInputBase &
+  (
+    | {
+        content: NotificationContent;
+        templateId?: never;
+        templateName?: never;
+      }
+    | {
+        templateId: string;
+        content?: never;
+        templateName?: never;
+      }
+    | {
+        templateName: string;
+        content?: never;
+        templateId?: never;
+      }
+  );
+
+export interface ListBroadcastsParams {
+  cursor?: string;
+  limit?: number;
+}
+
+export interface ListBroadcastsResult {
+  data: Broadcast[];
+  nextCursor: string | null;
+}
+
+export interface BroadcastsApi {
+  create(input: BroadcastInput): Promise<Broadcast>;
+  list(params?: ListBroadcastsParams): Promise<ListBroadcastsResult>;
+  get(id: string): Promise<Broadcast>;
+  cancel(id: string): Promise<Broadcast>;
 }
 
 export interface InAppApi {

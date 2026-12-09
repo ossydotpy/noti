@@ -77,6 +77,17 @@ topic_result = noti.topics.send(
 
 The slug is URL-encoded into the path. The result carries `topic_slug`, `channels`, `subscriber_count`, and `notification_ids`.
 
+## Broadcasts
+
+```python
+broadcast = noti.broadcasts.create(
+    channels=["in_app"],
+    content=NotificationContent(title="Announcement", body="Hello everyone"),
+)
+```
+
+A broadcast alerts every active, non-archived subscriber in the project who is reachable on a requested channel (an active device for `push`, a phone number for `sms`). Creation returns immediately with a `pending` broadcast; fan-out runs in batches in the background, and `noti.broadcasts.get(broadcast.id)` reports progress via `status`, `subscriber_count` (eligible at fan-out start), and `notifications_created`. `noti.broadcasts.cancel(broadcast_id)` stops further fan-out; already-created notifications still deliver. An idempotent replay returns the original creation response — poll `get` for current status. The same content/template rules as `notifications.send` apply.
+
 ## In-app sessions
 
 ```python

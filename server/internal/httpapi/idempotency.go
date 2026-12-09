@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -43,6 +44,9 @@ func isSendPath(method string, path string) bool {
 	if path == "/api/v1/notifications/send" {
 		return true
 	}
+	if path == "/api/v1/broadcasts" {
+		return true
+	}
 	return strings.HasPrefix(path, "/api/v1/topics/") && strings.HasSuffix(path, "/send")
 }
 
@@ -60,6 +64,72 @@ func writeCodedProblem(w http.ResponseWriter, status int, code string, detail st
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_, _ = w.Write(encoded)
+}
+
+func completeIdempotencyClaim(ctx context.Context, txQueries *store.Queries, projectID pgtype.UUID, request idempotencyRequest, status int, responseBytes []byte) error {
+	stored := append(append([]byte{}, responseBytes...), '\n')
+	_, err := txQueries.CompleteIdempotencyClaim(ctx, store.CompleteIdempotencyClaimParams{
+		ProjectID:      projectID,
+		Key:            request.Key,
+		ResponseStatus: pgtype.Int4{Int32: int32(status), Valid: true},
+		ResponseBody:   pgtype.Text{String: string(stored), Valid: true},
+	})
+	return err
+}
+
+type idempotentCreateFunc func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error)
+
+func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, request idempotencyRequest, hasRequest bool, createProblem string, commitProblem string, create idempotentCreateFunc) (int, []byte, *Problem) {
+	for attempt := 0; attempt < 3; attempt++ {
+		tx, err := deps.Pool.Begin(ctx)
+		if err != nil {
+			return 0, nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
+		}
+		txQueries := deps.Queries.WithTx(tx)
+		if hasRequest && request.Key != "" {
+			_, claimErr := txQueries.InsertIdempotencyClaim(ctx, store.InsertIdempotencyClaimParams{
+				ProjectID:   projectID,
+				Key:         request.Key,
+				RequestHash: request.Hash,
+				ExpiresAt:   pgtype.Timestamptz{Time: time.Now().UTC().Add(24 * time.Hour), Valid: true},
+			})
+			if errors.Is(claimErr, pgx.ErrNoRows) {
+				_ = tx.Rollback(ctx)
+				storedBody, storedStatus, outcome, outcomeErr := claimOutcome(ctx, deps, projectID, request)
+				if outcomeErr != nil {
+					return 0, nil, newProblem(http.StatusInternalServerError, "failed to read idempotency claim")
+				}
+				if outcome == "retry" {
+					continue
+				}
+				if outcome != "replay" {
+					return 0, nil, claimProblem(outcome)
+				}
+				return storedStatus, []byte(storedBody), nil
+			}
+			if claimErr != nil {
+				_ = tx.Rollback(ctx)
+				return 0, nil, newProblem(http.StatusInternalServerError, "failed to claim idempotency key")
+			}
+		}
+		status, responseBytes, err := create(ctx, txQueries, tx)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return 0, nil, newProblem(http.StatusInternalServerError, createProblem)
+		}
+		if hasRequest && request.Key != "" {
+			if err := completeIdempotencyClaim(ctx, txQueries, projectID, request, status, responseBytes); err != nil {
+				_ = tx.Rollback(ctx)
+				return 0, nil, newProblem(http.StatusInternalServerError, "failed to complete idempotency claim")
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			_ = tx.Rollback(ctx)
+			return 0, nil, newProblem(http.StatusInternalServerError, commitProblem)
+		}
+		return status, responseBytes, nil
+	}
+	return 0, nil, newProblemWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
 }
 
 func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handler {

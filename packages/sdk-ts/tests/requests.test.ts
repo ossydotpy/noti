@@ -1,5 +1,7 @@
 // subscribers.list builds the filtered cursor URL and maps next_cursor null to nextCursor null
 // topics.send encodes the slug in the URL and maps the response to camelCase
+// broadcasts.create posts to /broadcasts with the audience and maps the response to camelCase
+// broadcasts.list builds the cursor URL and broadcasts.cancel posts to the cancel URL
 // every request carries the authorization header and JSON bodies carry a JSON content type
 // in-app session revocation hits the revoke URL with a POST body and maps the camelCase response
 import assert from "node:assert/strict";
@@ -70,6 +72,74 @@ test("topics.send encodes the slug in the URL and maps the response to camelCase
     subscriberCount: 3,
     notificationIds: ["notif-1", "notif-2"],
   });
+});
+
+test("broadcasts.create posts to /broadcasts with the audience and maps the response to camelCase", async () => {
+  const fake = createFakeFetch([
+    jsonStep(
+      {
+        id: "bc-1",
+        project_id: "proj-1",
+        audience_type: "all",
+        channels: ["in_app"],
+        priority: "normal",
+        status: "pending",
+        subscriber_count: 42,
+        notifications_created: 0,
+        scheduled_at: null,
+        completed_at: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      202,
+    ),
+  ]);
+  const recorder = createSleepRecorder();
+  const noti = new Noti({ apiKey, baseUrl, fetch: fake.fetchFn, sleep: recorder.sleep });
+  const result = await noti.broadcasts.create({
+    audience: { type: "all" },
+    channels: ["in_app"],
+    content: { title: "T", body: "B" },
+  });
+  assert.equal(fake.requests[0].url, "https://api.example.test/api/v1/broadcasts");
+  assert.equal(fake.requests[0].init?.method, "POST");
+  assert.deepEqual(bodyOf(fake.requests[0]), {
+    audience: { type: "all" },
+    channels: ["in_app"],
+    content: { title: "T", body: "B" },
+  });
+  assert.equal(result.id, "bc-1");
+  assert.equal(result.audienceType, "all");
+  assert.equal(result.subscriberCount, 42);
+  assert.equal(result.notificationsCreated, 0);
+});
+
+test("broadcasts.list builds the cursor URL and broadcasts.cancel posts to the cancel URL", async () => {
+  const wire = {
+    id: "bc-1",
+    project_id: "proj-1",
+    audience_type: "all",
+    channels: ["in_app"],
+    priority: "normal",
+    status: "pending",
+    subscriber_count: 42,
+    notifications_created: 0,
+    scheduled_at: null,
+    completed_at: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const fake = createFakeFetch([jsonStep({ data: [wire], next_cursor: "cur-1" }), jsonStep({ ...wire, status: "cancelled" })]);
+  const recorder = createSleepRecorder();
+  const noti = new Noti({ apiKey, baseUrl, fetch: fake.fetchFn, sleep: recorder.sleep });
+  const list = await noti.broadcasts.list({ cursor: "cur-0", limit: 1 });
+  assert.equal(fake.requests[0].url, "https://api.example.test/api/v1/broadcasts?cursor=cur-0&limit=1");
+  assert.equal(list.nextCursor, "cur-1");
+  assert.equal(list.data[0].id, "bc-1");
+  const cancelled = await noti.broadcasts.cancel("bc-1");
+  assert.equal(fake.requests[1].url, "https://api.example.test/api/v1/broadcasts/bc-1/cancel");
+  assert.equal(fake.requests[1].init?.method, "POST");
+  assert.equal(cancelled.status, "cancelled");
 });
 
 test("every request carries the authorization header and JSON bodies carry a JSON content type", async () => {

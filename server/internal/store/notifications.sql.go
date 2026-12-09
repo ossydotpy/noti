@@ -59,6 +59,114 @@ func (q *Queries) CountFailedDeliveries(ctx context.Context, projectID pgtype.UU
 	return count, err
 }
 
+const createBroadcastNotification = `-- name: CreateBroadcastNotification :one
+INSERT INTO notifications (
+    project_id,
+    subscriber_id,
+    broadcast_id,
+    channels,
+    priority,
+    status,
+    fallback_to_sms,
+    title,
+    body,
+    data_payload,
+    image_url,
+    scheduled_at,
+    template_id,
+    in_app_category,
+    in_app_action_url,
+    in_app_expires_at
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4::jsonb,
+    $5,
+    $6,
+    $7,
+    $8::text,
+    $9::text,
+    $10::jsonb,
+    $11::text,
+    $12::timestamptz,
+    $13::uuid,
+    $14::text,
+    $15::text,
+    $16::timestamptz
+)
+ON CONFLICT (broadcast_id, subscriber_id) WHERE broadcast_id IS NOT NULL DO NOTHING
+RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id
+`
+
+type CreateBroadcastNotificationParams struct {
+	ProjectID      pgtype.UUID
+	SubscriberID   pgtype.UUID
+	BroadcastID    pgtype.UUID
+	Channels       []byte
+	Priority       string
+	Status         string
+	FallbackToSms  bool
+	Title          pgtype.Text
+	Body           pgtype.Text
+	DataPayload    []byte
+	ImageUrl       pgtype.Text
+	ScheduledAt    pgtype.Timestamptz
+	TemplateID     pgtype.UUID
+	InAppCategory  pgtype.Text
+	InAppActionUrl pgtype.Text
+	InAppExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) CreateBroadcastNotification(ctx context.Context, arg CreateBroadcastNotificationParams) (Notification, error) {
+	row := q.db.QueryRow(ctx, createBroadcastNotification,
+		arg.ProjectID,
+		arg.SubscriberID,
+		arg.BroadcastID,
+		arg.Channels,
+		arg.Priority,
+		arg.Status,
+		arg.FallbackToSms,
+		arg.Title,
+		arg.Body,
+		arg.DataPayload,
+		arg.ImageUrl,
+		arg.ScheduledAt,
+		arg.TemplateID,
+		arg.InAppCategory,
+		arg.InAppActionUrl,
+		arg.InAppExpiresAt,
+	)
+	var i Notification
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.SubscriberID,
+		&i.Channels,
+		&i.Priority,
+		&i.Status,
+		&i.FallbackToSms,
+		&i.Title,
+		&i.Body,
+		&i.DataPayload,
+		&i.ImageUrl,
+		&i.ScheduledAt,
+		&i.CompletedAt,
+		&i.DeliveryCount,
+		&i.SuccessCount,
+		&i.FailureCount,
+		&i.TemplateID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.InAppCategory,
+		&i.InAppActionUrl,
+		&i.InAppExpiresAt,
+		&i.BroadcastID,
+	)
+	return i, err
+}
+
 const createNotification = `-- name: CreateNotification :one
 INSERT INTO notifications (
     project_id,
@@ -94,7 +202,7 @@ VALUES (
     $14::text,
     $15::timestamptz
 )
-RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at
+RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id
 `
 
 type CreateNotificationParams struct {
@@ -157,6 +265,7 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 		&i.InAppCategory,
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
+		&i.BroadcastID,
 	)
 	return i, err
 }
@@ -198,7 +307,7 @@ func (q *Queries) DeliveryStatusCounts(ctx context.Context, arg DeliveryStatusCo
 }
 
 const getNotificationByID = `-- name: GetNotificationByID :one
-SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at FROM notifications
+SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id FROM notifications
 WHERE id = $1 AND project_id = $2
 `
 
@@ -233,12 +342,13 @@ func (q *Queries) GetNotificationByID(ctx context.Context, arg GetNotificationBy
 		&i.InAppCategory,
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
+		&i.BroadcastID,
 	)
 	return i, err
 }
 
 const getNotificationByIDForUpdate = `-- name: GetNotificationByIDForUpdate :one
-SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at FROM notifications
+SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id FROM notifications
 WHERE id = $1 AND project_id = $2
 FOR UPDATE
 `
@@ -274,6 +384,7 @@ func (q *Queries) GetNotificationByIDForUpdate(ctx context.Context, arg GetNotif
 		&i.InAppCategory,
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
+		&i.BroadcastID,
 	)
 	return i, err
 }

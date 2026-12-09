@@ -45,7 +45,7 @@ WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id);
 
 -- name: GetSubscriberByExternalID :one
 SELECT * FROM subscribers
-WHERE project_id = sqlc.arg(project_id) AND external_id = sqlc.arg(external_id) AND archived_at IS NULL;
+WHERE project_id = sqlc.arg(project_id) AND external_id = sqlc.arg(external_id) AND archived_at IS NULL AND is_active;
 
 -- name: GetSubscriberByExternalIDIncludingArchived :one
 SELECT * FROM subscribers

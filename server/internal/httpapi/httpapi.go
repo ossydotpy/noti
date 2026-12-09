@@ -348,6 +348,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	registerSubscriberHandlers(api, deps)
 	registerDeviceHandlers(api, deps)
 	registerNotificationHandlers(api, deps)
+	registerBroadcastHandlers(api, deps)
 	registerInAppSessionHandlers(api, deps, tokenService)
 	registerRefreshSessionHandler(publicAPI, deps, tokenService)
 	registerInAppHandlers(satAPI, deps)

@@ -75,6 +75,17 @@ const topicResult = await noti.topics.send({
 
 The slug is URL-encoded into the path. The result is `{ topicSlug, channels, subscriberCount, notificationIds }`.
 
+## Broadcasts
+
+```ts
+const broadcast = await noti.broadcasts.create({
+  channels: ["in_app"],
+  content: { title: "Announcement", body: "Hello everyone" },
+});
+```
+
+A broadcast alerts every active, non-archived subscriber in the project who is reachable on a requested channel (an active device for `push`, a phone number for `sms`). Creation returns immediately with a `pending` broadcast; fan-out runs in batches in the background, and `noti.broadcasts.get(broadcast.id)` reports progress via `status`, `subscriberCount` (eligible at fan-out start), and `notificationsCreated`. `noti.broadcasts.cancel(id)` stops further fan-out; already-created notifications still deliver. An idempotent replay returns the original creation response — poll `get` for current status. The same content/template rules as `notifications.send` apply.
+
 ## In-app sessions
 
 ```ts

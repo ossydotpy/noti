@@ -28,6 +28,21 @@ func (args ExecuteDeliveryJobArgs) Kind() string {
 	return "execute_delivery"
 }
 
+type BroadcastFanOutJobArgs struct {
+	BroadcastID string `json:"broadcast_id"`
+	ProjectID   string `json:"project_id"`
+}
+
+func (args BroadcastFanOutJobArgs) Kind() string {
+	return "broadcast_fan_out"
+}
+
+type BroadcastReaperJobArgs struct{}
+
+func (args BroadcastReaperJobArgs) Kind() string {
+	return "broadcast_reap"
+}
+
 type DispatchScheduledJobArgs struct{}
 
 func (args DispatchScheduledJobArgs) Kind() string {
@@ -55,12 +70,24 @@ type WorkerDeps struct {
 
 func NewWorkers(deps WorkerDeps) *river.Workers {
 	workers := river.NewWorkers()
+	river.AddWorker(workers, &BroadcastFanOutWorker{deps: deps})
+	river.AddWorker(workers, &BroadcastReaperWorker{deps: deps})
 	river.AddWorker(workers, &ProcessNotificationWorker{deps: deps})
 	river.AddWorker(workers, &ExecuteDeliveryWorker{deps: deps})
 	river.AddWorker(workers, &DispatchScheduledWorker{deps: deps})
 	river.AddWorker(workers, &ArchiveExpiredInAppWorker{deps: deps})
 	river.AddWorker(workers, &CleanupIdempotencyWorker{deps: deps})
 	return workers
+}
+
+type BroadcastReaperWorker struct {
+	river.WorkerDefaults[BroadcastReaperJobArgs]
+	deps WorkerDeps
+}
+
+type BroadcastFanOutWorker struct {
+	river.WorkerDefaults[BroadcastFanOutJobArgs]
+	deps WorkerDeps
 }
 
 type ProcessNotificationWorker struct {

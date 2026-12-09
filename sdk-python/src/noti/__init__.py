@@ -2,6 +2,7 @@ from .client import Noti
 from .errors import NotiError
 from .models import (
     UNSET,
+    Broadcast,
     Delivery,
     DeliverySummary,
     Device,
@@ -22,6 +23,7 @@ from .models import (
 
 __all__ = [
     "UNSET",
+    "Broadcast",
     "Delivery",
     "DeliverySummary",
     "Device",

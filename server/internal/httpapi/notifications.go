@@ -11,11 +11,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/riverqueue/river"
-
 	"github.com/ossydotpy/noti/server/internal/jobs"
 	"github.com/ossydotpy/noti/server/internal/providers"
-	"github.com/ossydotpy/noti/server/internal/rendering"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -277,87 +274,35 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 	return result, nil
 }
 
-func renderNotificationFields(source SendContent, subscriber store.Subscriber, variables map[string]any) (title *string, body *string, dataPayload map[string]any, imageURL *string) {
-	renderingSubscriber := subscriberToRenderingContext(subscriber)
-	if source.Title != nil {
-		rendered := rendering.RenderString(*source.Title, renderingSubscriber, variables)
-		title = &rendered
-	}
-	if source.Body != nil {
-		rendered := rendering.RenderString(*source.Body, renderingSubscriber, variables)
-		body = &rendered
-	}
-	dataPayload = rendering.RenderPayload(source.DataPayload, renderingSubscriber, variables)
-	imageURL = source.ImageURL
-	return title, body, dataPayload, imageURL
-}
-
 func createNotificationInTx(ctx context.Context, deps RouterDeps, txQueries *store.Queries, tx pgx.Tx, projectID pgtype.UUID, subscriber store.Subscriber, body SendRequestBody, validated validatedSend) (store.Notification, error) {
-	title, renderedBody, dataPayload, imageURL := renderNotificationFields(validated.Source, subscriber, validated.Variables)
-	channelsJSON, err := json.Marshal(body.Channels)
-	if err != nil {
-		return store.Notification{}, err
-	}
-	dataJSON, err := json.Marshal(dataPayload)
-	if err != nil {
-		return store.Notification{}, err
-	}
-	now := time.Now().UTC()
-	status := "pending"
-	if body.ScheduledAt != nil && body.ScheduledAt.After(now) {
-		status = "scheduled"
-	}
-	params := store.CreateNotificationParams{
-		ProjectID:     projectID,
-		SubscriberID:  subscriber.ID,
-		Channels:      channelsJSON,
-		Priority:      validated.Priority,
-		Status:        status,
-		FallbackToSms: body.FallbackToSMS,
-		DataPayload:   dataJSON,
-	}
-	if title != nil {
-		params.Title = pgtype.Text{String: *title, Valid: true}
-	}
-	if renderedBody != nil {
-		params.Body = pgtype.Text{String: *renderedBody, Valid: true}
-	}
-	if imageURL != nil {
-		params.ImageUrl = pgtype.Text{String: *imageURL, Valid: true}
-	}
-	if body.ScheduledAt != nil {
-		params.ScheduledAt = pgtype.Timestamptz{Time: *body.ScheduledAt, Valid: true}
-	}
+	var templateID pgtype.UUID
 	if validated.Template != nil {
-		params.TemplateID = pgtype.UUID{Bytes: validated.Template.ID.Bytes, Valid: true}
+		templateID = pgtype.UUID{Bytes: validated.Template.ID.Bytes, Valid: true}
 	}
+	var inApp *jobs.NotificationInAppOverrides
 	if body.InApp != nil {
-		if body.InApp.Category != nil {
-			params.InAppCategory = pgtype.Text{String: *body.InApp.Category, Valid: true}
-		}
-		if body.InApp.ActionURL != nil {
-			params.InAppActionUrl = pgtype.Text{String: *body.InApp.ActionURL, Valid: true}
-		}
-		if body.InApp.ExpiresAt != nil {
-			params.InAppExpiresAt = pgtype.Timestamptz{Time: *body.InApp.ExpiresAt, Valid: true}
+		inApp = &jobs.NotificationInAppOverrides{
+			Category:  body.InApp.Category,
+			ActionURL: body.InApp.ActionURL,
+			ExpiresAt: body.InApp.ExpiresAt,
 		}
 	}
-	notification, err := txQueries.CreateNotification(ctx, params)
-	if err != nil {
-		return store.Notification{}, err
-	}
-	if status == "pending" {
-		if deps.RiverClient == nil {
-			return store.Notification{}, fmt.Errorf("river client is not configured")
-		}
-		if _, err := deps.RiverClient.InsertTx(ctx, tx, jobs.ProcessNotificationJobArgs{
-			NotificationID: notification.ID.String(),
-			ProjectID:      projectID.String(),
-		}, &river.InsertOpts{MaxAttempts: 5}); err != nil {
-			return store.Notification{}, fmt.Errorf("enqueue process notification job: %w", err)
-		}
-	}
-	return notification, nil
+	notification, _, err := jobs.CreateNotificationInTx(ctx, txQueries, tx, jobs.ProcessJobEnqueuerFromClient(deps.RiverClient), projectID, subscriber, jobs.CreateNotificationInput{
+		Channels:          body.Channels,
+		Priority:          validated.Priority,
+		FallbackToSMS:     body.FallbackToSMS,
+		ScheduledAt:       body.ScheduledAt,
+		TemplateID:        templateID,
+		TemplateVariables: validated.Variables,
+		Content: jobs.NotificationContent{
+			Title:       validated.Source.Title,
+			Body:        validated.Source.Body,
+			DataPayload: validated.Source.DataPayload,
+			ImageURL:    validated.Source.ImageURL,
+		},
+		InApp: inApp,
+	})
+	return notification, err
 }
 
 func claimOutcome(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, request idempotencyRequest) (storedBody string, storedStatus int, outcome string, err error) {
@@ -384,7 +329,7 @@ func claimOutcome(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, r
 	return claim.ResponseBody.String, int(claim.ResponseStatus.Int32), "replay", nil
 }
 
-func claimProblem(outcome string) error {
+func claimProblem(outcome string) *Problem {
 	if outcome == "conflict" {
 		return newProblemWithCode(http.StatusConflict, "idempotency_key_conflict", "idempotency key already used with a different request")
 	}
@@ -411,72 +356,22 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 			return nil, newProblem(http.StatusInternalServerError, "failed to validate send request")
 		}
 		request, hasRequest := idempotencyFromContext(ctx)
-		for attempt := 0; attempt < 3; attempt++ {
-			tx, err := deps.Pool.Begin(ctx)
-			if err != nil {
-				return nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
-			}
-			txQueries := deps.Queries.WithTx(tx)
-			if hasRequest && request.Key != "" {
-				_, claimErr := txQueries.InsertIdempotencyClaim(ctx, store.InsertIdempotencyClaimParams{
-					ProjectID:   projectID,
-					Key:         request.Key,
-					RequestHash: request.Hash,
-					ExpiresAt:   pgtype.Timestamptz{Time: time.Now().UTC().Add(24 * time.Hour), Valid: true},
-				})
-				if errors.Is(claimErr, pgx.ErrNoRows) {
-					_ = tx.Rollback(ctx)
-					storedBody, _, outcome, outcomeErr := claimOutcome(ctx, deps, projectID, request)
-					if outcomeErr != nil {
-						return nil, newProblem(http.StatusInternalServerError, "failed to read idempotency claim")
-					}
-					if outcome == "retry" {
-						continue
-					}
-					if outcome != "replay" {
-						return nil, claimProblem(outcome)
-					}
-					var replayed NotificationResponse
-					if err := json.Unmarshal([]byte(storedBody), &replayed); err != nil {
-						return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
-					}
-					return &sendOutput{Status: http.StatusAccepted, Body: replayed}, nil
-				}
-				if claimErr != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to claim idempotency key")
-				}
-			}
+		status, rawBody, problem := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notification", "failed to commit notification", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
 			notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, validated.Subscriber, input.Body, validated)
 			if err != nil {
-				_ = tx.Rollback(ctx)
-				return nil, newProblem(http.StatusInternalServerError, "failed to create notification")
+				return 0, nil, err
 			}
-			response := notificationToResponse(notification)
-			if hasRequest && request.Key != "" {
-				responseBytes, err := json.Marshal(response)
-				responseBytes = append(responseBytes, '\n')
-				if err != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to encode response")
-				}
-				if _, err := txQueries.CompleteIdempotencyClaim(ctx, store.CompleteIdempotencyClaimParams{
-					ProjectID:      projectID,
-					Key:            request.Key,
-					ResponseStatus: pgtype.Int4{Int32: http.StatusAccepted, Valid: true},
-					ResponseBody:   pgtype.Text{String: string(responseBytes), Valid: true},
-				}); err != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to complete idempotency claim")
-				}
-			}
-			if err := tx.Commit(ctx); err != nil {
-				_ = tx.Rollback(ctx)
-				return nil, newProblem(http.StatusInternalServerError, "failed to commit notification")
-			}
-			return &sendOutput{Status: http.StatusAccepted, Body: response}, nil
+			responseBytes, err := json.Marshal(notificationToResponse(notification))
+			return http.StatusAccepted, responseBytes, err
+		})
+		if problem != nil {
+			return nil, problem
 		}
-		return nil, newProblemWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
+		var response NotificationResponse
+		if err := json.Unmarshal(rawBody, &response); err != nil {
+			return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
+		}
+		return &sendOutput{Status: status, Body: response}, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -518,62 +413,18 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 			response.Channels = []string{}
 		}
 		if hasRequest && request.Key != "" && len(recipients) == 0 {
-			for attempt := 0; attempt < 3; attempt++ {
-				tx, err := deps.Pool.Begin(ctx)
-				if err != nil {
-					return nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
-				}
-				txQueries := deps.Queries.WithTx(tx)
-				_, claimErr := txQueries.InsertIdempotencyClaim(ctx, store.InsertIdempotencyClaimParams{
-					ProjectID:   projectID,
-					Key:         request.Key,
-					RequestHash: request.Hash,
-					ExpiresAt:   pgtype.Timestamptz{Time: time.Now().UTC().Add(24 * time.Hour), Valid: true},
-				})
-				if errors.Is(claimErr, pgx.ErrNoRows) {
-					_ = tx.Rollback(ctx)
-					storedBody, _, outcome, outcomeErr := claimOutcome(ctx, deps, projectID, request)
-					if outcomeErr != nil {
-						return nil, newProblem(http.StatusInternalServerError, "failed to read idempotency claim")
-					}
-					if outcome == "retry" {
-						continue
-					}
-					if outcome != "replay" {
-						return nil, claimProblem(outcome)
-					}
-					var replayed TopicsSendResponse
-					if err := json.Unmarshal([]byte(storedBody), &replayed); err != nil {
-						return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
-					}
-					return &topicSendOutput{Status: http.StatusAccepted, Body: replayed}, nil
-				}
-				if claimErr != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to claim idempotency key")
-				}
+			status, rawBody, problem := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to encode response", "failed to commit idempotency claim", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
 				responseBytes, err := json.Marshal(response)
-				responseBytes = append(responseBytes, '\n')
-				if err != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to encode response")
-				}
-				if _, err := txQueries.CompleteIdempotencyClaim(ctx, store.CompleteIdempotencyClaimParams{
-					ProjectID:      projectID,
-					Key:            request.Key,
-					ResponseStatus: pgtype.Int4{Int32: http.StatusAccepted, Valid: true},
-					ResponseBody:   pgtype.Text{String: string(responseBytes), Valid: true},
-				}); err != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to complete idempotency claim")
-				}
-				if err := tx.Commit(ctx); err != nil {
-					_ = tx.Rollback(ctx)
-					return nil, newProblem(http.StatusInternalServerError, "failed to commit idempotency claim")
-				}
-				return &topicSendOutput{Status: http.StatusAccepted, Body: response}, nil
+				return http.StatusAccepted, responseBytes, err
+			})
+			if problem != nil {
+				return nil, problem
 			}
-			return nil, newProblemWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
+			var replayed TopicsSendResponse
+			if err := json.Unmarshal(rawBody, &replayed); err != nil {
+				return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
+			}
+			return &topicSendOutput{Status: status, Body: replayed}, nil
 		}
 		notificationIDs := []string{}
 		claimInserted := !(hasRequest && request.Key != "")
@@ -649,17 +500,11 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 			}
 			txQueries := deps.Queries.WithTx(tx)
 			responseBytes, err := json.Marshal(response)
-			responseBytes = append(responseBytes, '\n')
 			if err != nil {
 				_ = tx.Rollback(ctx)
 				return nil, newProblem(http.StatusInternalServerError, "failed to encode response")
 			}
-			if _, err := txQueries.CompleteIdempotencyClaim(ctx, store.CompleteIdempotencyClaimParams{
-				ProjectID:      projectID,
-				Key:            request.Key,
-				ResponseStatus: pgtype.Int4{Int32: http.StatusAccepted, Valid: true},
-				ResponseBody:   pgtype.Text{String: string(responseBytes), Valid: true},
-			}); err != nil {
+			if err := completeIdempotencyClaim(ctx, txQueries, projectID, request, http.StatusAccepted, responseBytes); err != nil {
 				_ = tx.Rollback(ctx)
 				return nil, newProblem(http.StatusInternalServerError, "failed to complete idempotency claim")
 			}

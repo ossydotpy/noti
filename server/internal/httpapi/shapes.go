@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/ossydotpy/noti/server/internal/rendering"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -65,6 +64,21 @@ type NotificationResponse struct {
 	FailureCount  int32          `json:"failure_count"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
+type BroadcastResponse struct {
+	ID                   string     `json:"id"`
+	ProjectID            string     `json:"project_id"`
+	AudienceType         string     `json:"audience_type"`
+	Channels             []string   `json:"channels"`
+	Priority             string     `json:"priority"`
+	Status               string     `json:"status"`
+	SubscriberCount      int32      `json:"subscriber_count"`
+	NotificationsCreated int32      `json:"notifications_created"`
+	ScheduledAt          *time.Time `json:"scheduled_at"`
+	CompletedAt          *time.Time `json:"completed_at"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 type DeliverySummaryResponse struct {
@@ -267,6 +281,23 @@ func notificationToResponse(notification store.Notification) NotificationRespons
 	}
 }
 
+func broadcastToResponse(broadcast store.Broadcast) BroadcastResponse {
+	return BroadcastResponse{
+		ID:                   broadcast.ID.String(),
+		ProjectID:            broadcast.ProjectID.String(),
+		AudienceType:         broadcast.AudienceType,
+		Channels:             decodeChannels(broadcast.Channels),
+		Priority:             broadcast.Priority,
+		Status:               broadcast.Status,
+		SubscriberCount:      broadcast.ExpectedCount,
+		NotificationsCreated: broadcast.CreatedCount,
+		ScheduledAt:          timestamptzToPtr(broadcast.ScheduledAt),
+		CompletedAt:          timestamptzToPtr(broadcast.CompletedAt),
+		CreatedAt:            broadcast.CreatedAt.Time,
+		UpdatedAt:            broadcast.UpdatedAt.Time,
+	}
+}
+
 func deliveryToResponse(delivery store.Delivery) DeliveryResponse {
 	return DeliveryResponse{
 		ID:             delivery.ID.String(),
@@ -287,14 +318,5 @@ func deliveryToResponse(delivery store.Delivery) DeliveryResponse {
 		FailedAt:       timestamptzToPtr(delivery.FailedAt),
 		CreatedAt:      delivery.CreatedAt.Time,
 		UpdatedAt:      delivery.UpdatedAt.Time,
-	}
-}
-
-func subscriberToRenderingContext(subscriber store.Subscriber) rendering.Subscriber {
-	return rendering.Subscriber{
-		FirstName:  textToPtr(subscriber.FirstName),
-		LastName:   textToPtr(subscriber.LastName),
-		Email:      textToPtr(subscriber.Email),
-		ExternalID: subscriber.ExternalID,
 	}
 }

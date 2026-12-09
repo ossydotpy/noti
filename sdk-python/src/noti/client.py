@@ -13,6 +13,7 @@ import httpx
 from .errors import NotiError
 from .models import (
     UNSET,
+    Broadcast,
     Device,
     InAppOverrides,
     NotificationAck,
@@ -62,6 +63,18 @@ def _send_wire(
     if template_name is not None:
         wire["template_name"] = template_name
     return wire
+
+
+def _perform_send(client: Noti, path: str, wire: dict[str, Any], idempotency_key: str | None, factory: Callable[[Any], Any]) -> Any:
+    headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
+    result = client._request(
+        "POST",
+        path,
+        body=wire,
+        headers=headers,
+        retryable=idempotency_key is not None,
+    )
+    return factory(result)
 
 
 class _Subscribers:
@@ -188,15 +201,7 @@ class _Notifications:
             scheduled_at=scheduled_at,
             in_app=in_app,
         )
-        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
-        result = self._client._request(
-            "POST",
-            "/api/v1/notifications/send",
-            body=wire,
-            headers=headers,
-            retryable=idempotency_key is not None,
-        )
-        return NotificationAck.from_dict(result)
+        return _perform_send(self._client, "/api/v1/notifications/send", wire, idempotency_key, NotificationAck.from_dict)
 
     def get(self, notification_id: str) -> NotificationDetail:
         result = self._client._request(
@@ -237,15 +242,73 @@ class _Topics:
             scheduled_at=scheduled_at,
             in_app=in_app,
         )
-        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
+        return _perform_send(
+            self._client,
+            f"/api/v1/topics/{quote(slug, safe='')}/send",
+            wire,
+            idempotency_key,
+            TopicSendResult.from_dict,
+        )
+
+
+class _Broadcasts:
+    def __init__(self, client: Noti) -> None:
+        self._client = client
+
+    def create(
+        self,
+        *,
+        channels: list[str],
+        content: NotificationContent | dict[str, Any] | None = None,
+        template_id: str | None = None,
+        template_name: str | None = None,
+        template_variables: dict[str, Any] | None = None,
+        priority: str | None = None,
+        fallback_to_sms: bool = False,
+        scheduled_at: str | None = None,
+        in_app: InAppOverrides | dict[str, Any] | None = None,
+        audience_type: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Broadcast:
+        wire = _send_wire(
+            channels=channels,
+            content=content,
+            template_id=template_id,
+            template_name=template_name,
+            template_variables=template_variables,
+            priority=priority,
+            fallback_to_sms=fallback_to_sms,
+            scheduled_at=scheduled_at,
+            in_app=in_app,
+        )
+        if audience_type is not None:
+            wire["audience"] = {"type": audience_type}
+        return _perform_send(self._client, "/api/v1/broadcasts", wire, idempotency_key, Broadcast.from_dict)
+
+    def list(self, *, cursor: str | None = None, limit: int | None = None) -> PaginatedList[Broadcast]:
+        params: dict[str, Any] = {}
+        if cursor is not None:
+            params["cursor"] = cursor
+        if limit is not None:
+            params["limit"] = limit
+        result = self._client._request("GET", "/api/v1/broadcasts", params=params, retryable=True)
+        return PaginatedList.from_dict(result, Broadcast.from_dict)
+
+    def get(self, broadcast_id: str) -> Broadcast:
+        result = self._client._request(
+            "GET",
+            f"/api/v1/broadcasts/{quote(broadcast_id, safe='')}",
+            retryable=True,
+        )
+        return Broadcast.from_dict(result)
+
+    def cancel(self, broadcast_id: str) -> Broadcast:
         result = self._client._request(
             "POST",
-            f"/api/v1/topics/{quote(slug, safe='')}/send",
-            body=wire,
-            headers=headers,
-            retryable=idempotency_key is not None,
+            f"/api/v1/broadcasts/{quote(broadcast_id, safe='')}/cancel",
+            retryable=False,
         )
-        return TopicSendResult.from_dict(result)
+        return Broadcast.from_dict(result)
 
 
 class _InApp:
@@ -303,6 +366,7 @@ class Noti:
         self.devices = _Devices(self)
         self.notifications = _Notifications(self)
         self.topics = _Topics(self)
+        self.broadcasts = _Broadcasts(self)
         self.in_app = _InApp(self)
 
     def __repr__(self) -> str:

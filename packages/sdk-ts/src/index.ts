@@ -12,12 +12,16 @@ import {
   subscriberDetailFromWire,
   subscriberFromWire,
   subscriberToWire,
+  broadcastFromWire,
+  broadcastToWire,
   topicSendToWire,
   topicsSendFromWire,
 } from "./mappers.js";
 import type {
+  BroadcastsApi,
   DevicesApi,
   InAppApi,
+  ListBroadcastsParams,
   ListSubscribersParams,
   NotificationsApi,
   SubscribersApi,
@@ -26,6 +30,8 @@ import type {
   WireListSubscribers,
   WireNotification,
   WireNotificationDetail,
+  WireBroadcast,
+  WireListBroadcasts,
   WireRevokeSession,
   WireSession,
   WireSubscriber,
@@ -36,12 +42,17 @@ import type {
 export { NotiError } from "./errors.js";
 export type { NotiErrorInit } from "./errors.js";
 export type {
+  Broadcast,
+  BroadcastInput,
+  BroadcastsApi,
   CreateSessionInput,
+  ListBroadcastsResult,
   Delivery,
   DeliverySummary,
   Device,
   InAppApi,
   InAppOverridesInput,
+  ListBroadcastsParams,
   ListSubscribersParams,
   ListSubscribersResult,
   Notification,
@@ -76,6 +87,7 @@ export class Noti {
   readonly devices: DevicesApi;
   readonly notifications: NotificationsApi;
   readonly topics: TopicsApi;
+  readonly broadcasts: BroadcastsApi;
   readonly inApp: InAppApi;
 
   constructor(opts: NotiOptions) {
@@ -198,6 +210,58 @@ export class Noti {
           retryable: input.idempotencyKey !== undefined,
         });
         return topicsSendFromWire(wire);
+      },
+    };
+
+    this.broadcasts = {
+      create: async (input) => {
+        const wire = await http.request<WireBroadcast>({
+          method: "POST",
+          path: "/api/v1/broadcasts",
+          body: broadcastToWire(input),
+          headers:
+            input.idempotencyKey !== undefined
+              ? { "Idempotency-Key": input.idempotencyKey }
+              : undefined,
+          retryable: input.idempotencyKey !== undefined,
+        });
+        return broadcastFromWire(wire);
+      },
+      list: async (params: ListBroadcastsParams = {}) => {
+        const query = new URLSearchParams();
+        if (params.cursor !== undefined) {
+          query.set("cursor", params.cursor);
+        }
+        if (params.limit !== undefined) {
+          query.set("limit", String(params.limit));
+        }
+        const queryString = query.toString();
+        const path = queryString.length > 0 ? `/api/v1/broadcasts?${queryString}` : "/api/v1/broadcasts";
+        const wire = await http.request<WireListBroadcasts>({
+          method: "GET",
+          path,
+          retryable: true,
+        });
+        return {
+          data: (wire.data ?? []).map(broadcastFromWire),
+          nextCursor: wire.next_cursor ?? null,
+        };
+      },
+      get: async (id) => {
+        const wire = await http.request<WireBroadcast>({
+          method: "GET",
+          path: `/api/v1/broadcasts/${encodeURIComponent(id)}`,
+          retryable: true,
+        });
+        return broadcastFromWire(wire);
+      },
+      cancel: async (id) => {
+        const wire = await http.request<WireBroadcast>({
+          method: "POST",
+          path: `/api/v1/broadcasts/${encodeURIComponent(id)}/cancel`,
+          retryable: false,
+        });
+        return broadcastFromWire(wire);
       },
     };
 

@@ -26,7 +26,7 @@ func (q *Queries) CountSubscribersByProject(ctx context.Context, projectID pgtyp
 
 const getSubscriberByExternalID = `-- name: GetSubscriberByExternalID :one
 SELECT id, project_id, external_id, email, email_verified_at, phone_number, phone_verified_at, timezone, locale, data, is_active, archived_at, created_at, updated_at, first_name, last_name FROM subscribers
-WHERE project_id = $1 AND external_id = $2 AND archived_at IS NULL
+WHERE project_id = $1 AND external_id = $2 AND archived_at IS NULL AND is_active
 `
 
 type GetSubscriberByExternalIDParams struct {

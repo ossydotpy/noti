@@ -21,6 +21,34 @@ type ApiKey struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+type Broadcast struct {
+	ID                pgtype.UUID
+	ProjectID         pgtype.UUID
+	AudienceType      string
+	Channels          []byte
+	Priority          string
+	FallbackToSms     bool
+	Title             pgtype.Text
+	Body              pgtype.Text
+	DataPayload       []byte
+	ImageUrl          pgtype.Text
+	TemplateID        pgtype.UUID
+	TemplateVariables []byte
+	ScheduledAt       pgtype.Timestamptz
+	InAppCategory     pgtype.Text
+	InAppActionUrl    pgtype.Text
+	InAppExpiresAt    pgtype.Timestamptz
+	Status            string
+	AudienceCutoffAt  pgtype.Timestamptz
+	ExpectedCount     int32
+	CreatedCount      int32
+	CursorCreatedAt   pgtype.Timestamptz
+	CursorID          pgtype.UUID
+	CompletedAt       pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
 type Delivery struct {
 	ID             pgtype.UUID
 	ProjectID      pgtype.UUID
@@ -109,6 +137,7 @@ type Notification struct {
 	InAppCategory  pgtype.Text
 	InAppActionUrl pgtype.Text
 	InAppExpiresAt pgtype.Timestamptz
+	BroadcastID    pgtype.UUID
 }
 
 type Project struct {
@@ -131,6 +160,13 @@ type Provider struct {
 	SecretEnvRefs []byte
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+}
+
+type RiverJob struct {
+	ID    int64
+	State string
+	Kind  string
+	Args  []byte
 }
 
 type Subscriber struct {

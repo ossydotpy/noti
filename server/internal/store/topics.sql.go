@@ -279,6 +279,7 @@ WHERE ts.project_id = $1
   AND ts.topic_id = $2
   AND ts.unsubscribed_at IS NULL
   AND s.archived_at IS NULL
+  AND s.is_active
 ORDER BY s.created_at ASC, s.id ASC
 `
 

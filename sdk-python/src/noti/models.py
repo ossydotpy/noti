@@ -279,6 +279,39 @@ class TopicSendResult:
 
 
 @dataclass(frozen=True)
+class Broadcast:
+    id: str
+    project_id: str
+    audience_type: str
+    channels: list[str]
+    priority: str
+    status: str
+    subscriber_count: int
+    notifications_created: int
+    scheduled_at: str | None
+    completed_at: str | None
+    created_at: str
+    updated_at: str
+
+    @classmethod
+    def from_dict(cls, wire: Mapping[str, Any]) -> Broadcast:
+        return cls(
+            id=wire.get("id"),
+            project_id=wire.get("project_id"),
+            audience_type=wire.get("audience_type"),
+            channels=_list_or_empty(wire.get("channels")),
+            priority=wire.get("priority"),
+            status=wire.get("status"),
+            subscriber_count=wire.get("subscriber_count"),
+            notifications_created=wire.get("notifications_created"),
+            scheduled_at=wire.get("scheduled_at"),
+            completed_at=wire.get("completed_at"),
+            created_at=wire.get("created_at"),
+            updated_at=wire.get("updated_at"),
+        )
+
+
+@dataclass(frozen=True)
 class SessionTokens:
     access_token: str
     refresh_token: str

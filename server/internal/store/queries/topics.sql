@@ -9,6 +9,7 @@ WHERE ts.project_id = sqlc.arg(project_id)
   AND ts.topic_id = sqlc.arg(topic_id)
   AND ts.unsubscribed_at IS NULL
   AND s.archived_at IS NULL
+  AND s.is_active
 ORDER BY s.created_at ASC, s.id ASC;
 
 -- name: GetActiveTopicBySlug :one

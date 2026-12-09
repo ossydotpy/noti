@@ -93,6 +93,9 @@ func runServe(ctx context.Context) error {
 			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
 				return jobs.DispatchScheduledJobArgs{}, &river.InsertOpts{}
 			}, &river.PeriodicJobOpts{ID: "dispatch_scheduled"}),
+			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+				return jobs.BroadcastReaperJobArgs{}, &river.InsertOpts{}
+			}, &river.PeriodicJobOpts{ID: "reap_broadcasts"}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
 				return jobs.CleanupIdempotencyJobArgs{}, &river.InsertOpts{}
 			}, &river.PeriodicJobOpts{ID: "cleanup_idempotency"}),

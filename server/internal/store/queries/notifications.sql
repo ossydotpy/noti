@@ -35,6 +35,46 @@ VALUES (
 )
 RETURNING *;
 
+-- name: CreateBroadcastNotification :one
+INSERT INTO notifications (
+    project_id,
+    subscriber_id,
+    broadcast_id,
+    channels,
+    priority,
+    status,
+    fallback_to_sms,
+    title,
+    body,
+    data_payload,
+    image_url,
+    scheduled_at,
+    template_id,
+    in_app_category,
+    in_app_action_url,
+    in_app_expires_at
+)
+VALUES (
+    sqlc.arg(project_id),
+    sqlc.arg(subscriber_id),
+    sqlc.arg(broadcast_id),
+    sqlc.arg(channels)::jsonb,
+    sqlc.arg(priority),
+    sqlc.arg(status),
+    sqlc.arg(fallback_to_sms),
+    sqlc.narg(title)::text,
+    sqlc.narg(body)::text,
+    sqlc.arg(data_payload)::jsonb,
+    sqlc.narg(image_url)::text,
+    sqlc.narg(scheduled_at)::timestamptz,
+    sqlc.narg(template_id)::uuid,
+    sqlc.narg(in_app_category)::text,
+    sqlc.narg(in_app_action_url)::text,
+    sqlc.narg(in_app_expires_at)::timestamptz
+)
+ON CONFLICT (broadcast_id, subscriber_id) WHERE broadcast_id IS NOT NULL DO NOTHING
+RETURNING *;
+
 -- name: GetNotificationByID :one
 SELECT * FROM notifications
 WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id);
