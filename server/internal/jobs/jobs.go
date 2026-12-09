@@ -4,11 +4,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
-const maxDeliveryAttempts = 5
+const maxDeliveryAttempts = lifecycle.MaxDeliveryAttempts
 
 type ProcessNotificationJobArgs struct {
 	NotificationID string `json:"notification_id"`

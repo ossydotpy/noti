@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ossydotpy/noti/server/internal/config"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/migrate"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
@@ -149,12 +150,12 @@ func runStatus(cmd *cobra.Command, projectSlug string, jsonOutput bool) error {
 			return fmt.Errorf("count notifications by status: %w", err)
 		}
 		for _, row := range statusCounts {
-			switch row.Status {
-			case "scheduled":
+			switch lifecycle.NotificationStatus(row.Status) {
+			case lifecycle.NotificationScheduled:
 				report.Notifications.Scheduled = row.Count
-			case "pending":
+			case lifecycle.NotificationPending:
 				report.Notifications.Pending = row.Count
-			case "processing":
+			case lifecycle.NotificationProcessing:
 				report.Notifications.Processing = row.Count
 			}
 		}

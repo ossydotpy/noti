@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -107,41 +108,22 @@ func rollupNotification(ctx context.Context, queries *store.Queries, notificatio
 	if err != nil {
 		return err
 	}
-	total := int32(len(deliveries))
-	var successCount int32
-	var failureCount int32
-	allTerminal := true
-	for _, delivery := range deliveries {
-		switch delivery.Status {
-		case "sent", "delivered":
-			successCount++
-		case "failed":
-			failureCount++
-		default:
-			allTerminal = false
-		}
+	statuses := make([]lifecycle.DeliveryStatus, len(deliveries))
+	for index, delivery := range deliveries {
+		statuses[index] = lifecycle.DeliveryStatus(delivery.Status)
 	}
-	status := notification.Status
+	rollup := lifecycle.RollupNotification(lifecycle.NotificationStatus(notification.Status), statuses)
 	completedAt := notification.CompletedAt
-	now := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
-	if total == 0 {
-		status = "failed"
-		completedAt = now
-	} else if allTerminal {
-		if successCount >= 1 {
-			status = "completed"
-		} else {
-			status = "failed"
-		}
-		completedAt = now
+	if rollup.Terminal {
+		completedAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 	}
 	return queries.UpdateNotificationRollup(ctx, store.UpdateNotificationRollupParams{
 		ID:            notification.ID,
 		ProjectID:     notification.ProjectID,
-		Status:        status,
-		DeliveryCount: total,
-		SuccessCount:  successCount,
-		FailureCount:  failureCount,
+		Status:        string(rollup.Status),
+		DeliveryCount: int32(len(deliveries)),
+		SuccessCount:  rollup.SuccessCount,
+		FailureCount:  rollup.FailureCount,
 		CompletedAt:   completedAt,
 	})
 }
@@ -174,7 +156,7 @@ func failoverDelivery(ctx context.Context, deps WorkerDeps, queries *store.Queri
 		DeviceID:       failed.DeviceID,
 		Channel:        failed.Channel,
 		TargetAddress:  failed.TargetAddress,
-		Status:         "pending",
+		Status:         string(lifecycle.DeliveryPending),
 		ProviderID:     pgtype.UUID{Bytes: next.ID.Bytes, Valid: true},
 		RetryCount:     0,
 	})
@@ -206,7 +188,7 @@ func fallbackToSMS(ctx context.Context, deps WorkerDeps, queries *store.Queries,
 		}
 		if delivery.Channel == "push" {
 			hasPush = true
-			if delivery.Status != "failed" {
+			if lifecycle.DeliveryStatus(delivery.Status) != lifecycle.DeliveryFailed {
 				allPushFailed = false
 			}
 		}
@@ -235,7 +217,7 @@ func fallbackToSMS(ctx context.Context, deps WorkerDeps, queries *store.Queries,
 		DeviceID:       pgtype.UUID{},
 		Channel:        "sms",
 		TargetAddress:  subscriber.PhoneNumber,
-		Status:         "pending",
+		Status:         string(lifecycle.DeliveryPending),
 		ProviderID:     pgtype.UUID{Bytes: providerRow.ID.Bytes, Valid: true},
 		RetryCount:     0,
 	})

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/ossydotpy/noti/server/internal/jobs"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -544,14 +545,14 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		}
 		for _, row := range countRows {
 			summary.Total += int(row.Count)
-			switch row.Status {
-			case "pending":
+			switch lifecycle.DeliveryStatus(row.Status) {
+			case lifecycle.DeliveryPending:
 				summary.Pending = int(row.Count)
-			case "sent":
+			case lifecycle.DeliverySent:
 				summary.Sent = int(row.Count)
-			case "delivered":
+			case lifecycle.DeliveryDelivered:
 				summary.Delivered = int(row.Count)
-			case "failed":
+			case lifecycle.DeliveryFailed:
 				summary.Failed = int(row.Count)
 			}
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/rendering"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -94,16 +95,13 @@ func CreateNotificationInTx(ctx context.Context, queries *store.Queries, tx pgx.
 		return store.Notification{}, false, err
 	}
 	now := time.Now().UTC()
-	status := "pending"
-	if input.ScheduledAt != nil && input.ScheduledAt.After(now) {
-		status = "scheduled"
-	}
+	status := lifecycle.InitialNotificationStatus(input.ScheduledAt, now)
 	params := store.CreateNotificationParams{
 		ProjectID:     projectID,
 		SubscriberID:  subscriber.ID,
 		Channels:      channelsJSON,
 		Priority:      input.Priority,
-		Status:        status,
+		Status:        string(status),
 		FallbackToSms: input.FallbackToSMS,
 		DataPayload:   dataJSON,
 	}
@@ -163,7 +161,7 @@ func CreateNotificationInTx(ctx context.Context, queries *store.Queries, tx pgx.
 	if err != nil {
 		return store.Notification{}, false, err
 	}
-	if status == "pending" {
+	if status == lifecycle.NotificationPending {
 		if enqueueProcess == nil {
 			return store.Notification{}, false, fmt.Errorf("river client is not configured")
 		}

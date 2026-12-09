@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net"
 	"net/http"
@@ -188,7 +189,7 @@ func (p *FCMProvider) Send(ctx context.Context, msg Message, cfg json.RawMessage
 		if err := json.Unmarshal(body, &parsed); err != nil {
 			return failedResult("invalid-json-response", "invalid-json-response", false, false), nil
 		}
-		return Result{Status: "sent", ExternalID: parsed.Name}, nil
+		return Result{Status: lifecycle.DeliverySent, ExternalID: parsed.Name}, nil
 	}
 	return mapFCMError(statusCode, body), nil
 }

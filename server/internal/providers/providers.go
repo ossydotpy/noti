@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 )
 
 type Message struct {
@@ -16,8 +18,9 @@ type Message struct {
 }
 
 type Result struct {
-	Status, ExternalID, ErrorCode, ErrorMessage string
-	Retryable, DeactivateDevice                 bool
+	Status                              lifecycle.DeliveryStatus
+	ExternalID, ErrorCode, ErrorMessage string
+	Retryable, DeactivateDevice         bool
 }
 
 type Provider interface {
