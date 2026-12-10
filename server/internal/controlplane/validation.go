@@ -247,20 +247,24 @@ func ValidateProviderWrite(registry *providers.Registry, providerType string, co
 		for _, key := range accepted {
 			acceptedSet[key] = true
 		}
+		normalizedRefs := map[string]string{}
 		for _, logicalName := range SortedKeys(secretRefs) {
-			envVarName := secretRefs[logicalName]
+			rawEnvVarName := secretRefs[logicalName]
+			envVarName, validRef := ParseSecretRef(rawEnvVarName)
 			if !acceptedSet[logicalName] {
 				fields.Add("secret_env_refs", fmt.Sprintf("secret key %q is not accepted for provider type %q (accepted: %s)", logicalName, providerType, strings.Join(accepted, ", ")))
 				continue
 			}
-			if !EnvRefPattern.MatchString(envVarName) {
-				fields.Add("secret_env_refs", fmt.Sprintf("invalid secret env var name %q for %q", envVarName, logicalName))
+			if !validRef {
+				fields.Add("secret_env_refs", fmt.Sprintf("invalid secret env var name %q for %q", rawEnvVarName, logicalName))
 				continue
 			}
+			normalizedRefs[logicalName] = envVarName
 			if os.Getenv(envVarName) == "" {
 				fields.Add("secret_env_refs", fmt.Sprintf("secret env var %q for %q is not set or empty", envVarName, logicalName))
 			}
 		}
+		secretRefs = normalizedRefs
 		missing := []string{}
 		for _, requiredName := range accepted {
 			if _, present := secretRefs[requiredName]; !present {
