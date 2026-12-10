@@ -1,0 +1,7 @@
+/server/internal/providers/ @ossydotpy
+/server/internal/httpapi/ @ossydotpy
+/packages/openapi.yaml @ossydotpy
+/server/internal/store/queries/ @ossydotpy
+/server/internal/migrate/migrations/ @ossydotpy
+/packages/sdk-ts/src/ @ossydotpy
+/sdk-python/src/ @ossydotpy
