@@ -2,11 +2,12 @@ package adminui
 
 import (
 	"embed"
-	"encoding/json"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/ossydotpy/noti/server/internal/problem"
 )
 
 //go:embed all:dist
@@ -24,7 +25,7 @@ func Handler() http.Handler {
 func NewHandler(fsys fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hasIndex(fsys) {
-			writeProblem(w, http.StatusServiceUnavailable, "not_ready", "control-plane UI assets were not embedded in this build")
+			problem.WriteCoded(w, http.StatusServiceUnavailable, "not_ready", "control-plane UI assets were not embedded in this build")
 			return
 		}
 		requestPath := strings.TrimPrefix(r.URL.Path, "/admin")
@@ -46,7 +47,7 @@ func NewHandler(fsys fs.FS) http.Handler {
 				}
 			}
 			if path.Ext(name) != "" {
-				writeProblem(w, http.StatusNotFound, "not_found", "route not found")
+				problem.WriteCoded(w, http.StatusNotFound, "not_found", "route not found")
 				return
 			}
 		}
@@ -66,23 +67,10 @@ func hasIndex(fsys fs.FS) bool {
 func serveIndex(w http.ResponseWriter, r *http.Request, fsys fs.FS) {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
-		writeProblem(w, http.StatusServiceUnavailable, "not_ready", "control-plane UI assets were not embedded in this build")
+		problem.WriteCoded(w, http.StatusServiceUnavailable, "not_ready", "control-plane UI assets were not embedded in this build")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(index)
-}
-
-func writeProblem(w http.ResponseWriter, status int, code string, detail string) {
-	problem := map[string]any{
-		"type":   "about:blank",
-		"title":  http.StatusText(status),
-		"status": status,
-		"detail": detail,
-		"code":   code,
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(problem)
 }

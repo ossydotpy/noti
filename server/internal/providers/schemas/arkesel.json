@@ -5,6 +5,6 @@
   "required": ["sender_id"],
   "properties": {
     "sender_id": {"type": "string", "maxLength": 11},
-    "sandbox": {"type": "boolean"}
+    "sandbox": {"type": "boolean", "default": false}
   }
 }

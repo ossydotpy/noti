@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -61,7 +62,7 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 			fields["subscriber_id"] = "exactly one of subscriber_external_id or subscriber_id is required"
 		}
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		var subscriber store.Subscriber
 		if hasExternalID {
@@ -72,15 +73,15 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 		} else {
 			subscriberID, valid := parseUUID(*body.SubscriberID)
 			if !valid {
-				return nil, newProblem(http.StatusNotFound, "subscriber not found")
+				return nil, problem.New(http.StatusNotFound, "subscriber not found")
 			}
 			subscriber, err = deps.Queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{ID: subscriberID, ProjectID: projectID})
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "subscriber not found")
+			return nil, problem.New(http.StatusNotFound, "subscriber not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get subscriber")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get subscriber")
 		}
 		row, err := deps.Queries.UpsertDevice(ctx, store.UpsertDeviceParams{
 			ProjectID:    projectID,
@@ -89,7 +90,7 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 			Platform:     *body.Platform,
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to register device")
+			return nil, problem.New(http.StatusInternalServerError, "failed to register device")
 		}
 		status := http.StatusOK
 		if row.Inserted {
@@ -110,18 +111,18 @@ func registerDeviceHandlers(api huma.API, deps RouterDeps) {
 		}
 		deviceID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "device not found")
+			return nil, problem.New(http.StatusNotFound, "device not found")
 		}
 		_, err = deps.Queries.SoftDeleteDevice(ctx, store.SoftDeleteDeviceParams{ID: deviceID, ProjectID: projectID})
 		if err == nil {
 			return &deleteDeviceOutput{Status: http.StatusNoContent}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusInternalServerError, "failed to delete device")
+			return nil, problem.New(http.StatusInternalServerError, "failed to delete device")
 		}
 		if _, err := deps.Queries.GetDeviceByID(ctx, store.GetDeviceByIDParams{ID: deviceID, ProjectID: projectID}); err == nil {
 			return &deleteDeviceOutput{Status: http.StatusNoContent}, nil
 		}
-		return nil, newProblem(http.StatusNotFound, "device not found")
+		return nil, problem.New(http.StatusNotFound, "device not found")
 	})
 }

@@ -60,13 +60,13 @@ type TemplateResponse struct {
 }
 
 type TopicResponse struct {
-	ID              string    `json:"id"`
-	ProjectID       string    `json:"project_id"`
-	Slug            string    `json:"slug"`
-	Name            string    `json:"name"`
-	Description     *string   `json:"description"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID          string    `json:"id"`
+	ProjectID   string    `json:"project_id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type ProjectAPIKeyResponse struct {
@@ -150,13 +150,13 @@ func templateToResponse(row store.Template) TemplateResponse {
 
 func topicToResponse(row store.Topic) TopicResponse {
 	return TopicResponse{
-		ID:              row.ID.String(),
-		ProjectID:       row.ProjectID.String(),
-		Slug:            row.Slug,
-		Name:            row.Name,
-		Description:     textToPtr(row.Description),
-		CreatedAt:       row.CreatedAt.Time,
-		UpdatedAt:       row.UpdatedAt.Time,
+		ID:          row.ID.String(),
+		ProjectID:   row.ProjectID.String(),
+		Slug:        row.Slug,
+		Name:        row.Name,
+		Description: textToPtr(row.Description),
+		CreatedAt:   row.CreatedAt.Time,
+		UpdatedAt:   row.UpdatedAt.Time,
 	}
 }
 

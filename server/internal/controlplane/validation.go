@@ -109,14 +109,6 @@ func CanonicalJSONBytes(raw []byte) ([]byte, error) {
 	return json.Marshal(decoded)
 }
 
-func CanonicalJSONValue(value any) ([]byte, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return CanonicalJSONBytes(raw)
-}
-
 func ValidateProject(slug string, name string) FieldErrors {
 	fields := FieldErrors{}
 	if slug == "" {
@@ -272,7 +264,7 @@ func ValidateProviderWrite(registry *providers.Registry, providerType string, co
 			}
 		}
 		if len(missing) > 0 {
-			fields.Add("secret_env_refs", fmt.Sprintf("missing required secret(s) for provider type %q: %s", providerType, strings.Join(missing, ", ")))
+			fields.Add("secret_env_refs", fmt.Sprintf("missing required secrets for provider type %q: %s", providerType, strings.Join(missing, ", ")))
 		}
 	}
 	secretRefsJSON, err := json.Marshal(secretRefs)

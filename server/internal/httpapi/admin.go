@@ -14,6 +14,7 @@ import (
 	"github.com/ossydotpy/noti/server/internal/apikey"
 	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -39,7 +40,7 @@ func adminIdentityFromContext(ctx context.Context) (adminIdentity, bool) {
 func adminIdentityOrProblem(ctx context.Context) (adminIdentity, error) {
 	identity, ok := adminIdentityFromContext(ctx)
 	if !ok {
-		return adminIdentity{}, newProblem(http.StatusInternalServerError, "admin context missing")
+		return adminIdentity{}, problem.New(http.StatusInternalServerError, "admin context missing")
 	}
 	return identity, nil
 }
@@ -72,39 +73,44 @@ func clearSessionCookieString(isDev bool) string {
 	return cookie.String()
 }
 
+func verifyAdminKey(ctx context.Context, queries *store.Queries, rawKey string) (store.AdminKey, time.Time, error) {
+	if !strings.HasPrefix(rawKey, apikey.AdminPrefix) {
+		return store.AdminKey{}, time.Time{}, problem.New(http.StatusUnauthorized, "invalid admin key")
+	}
+	row, err := queries.GetAdminKeyByHash(ctx, apikey.Hash(rawKey))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.AdminKey{}, time.Time{}, problem.New(http.StatusUnauthorized, "invalid admin key")
+	}
+	if err != nil {
+		return store.AdminKey{}, time.Time{}, problem.New(http.StatusServiceUnavailable, "database is not ready")
+	}
+	now := time.Now().UTC()
+	switch apiKeyState(row.RevokedAt, row.ExpiresAt, now) {
+	case lifecycle.APIKeyRevoked:
+		return store.AdminKey{}, time.Time{}, problem.New(http.StatusUnauthorized, "admin key revoked")
+	case lifecycle.APIKeyExpired:
+		return store.AdminKey{}, time.Time{}, problem.New(http.StatusUnauthorized, "admin key expired")
+	}
+	return row, now, nil
+}
+
 func adminAuthMiddleware(queries *store.Queries, sessions *controlplane.SessionService, touch *apiKeyTouchTracker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") != "" {
 				token, ok := parseBearerToken(r.Header.Get("Authorization"))
-				if !ok || !strings.HasPrefix(token, apikey.AdminPrefix) {
-					writeProblem(w, http.StatusUnauthorized, "invalid admin key")
+				if !ok {
+					problem.Write(w, http.StatusUnauthorized, "invalid admin key")
 					return
 				}
-				row, err := queries.GetAdminKeyByHash(r.Context(), apikey.Hash(token))
-				if errors.Is(err, pgx.ErrNoRows) {
-					writeProblem(w, http.StatusUnauthorized, "invalid admin key")
-					return
-				}
+				row, now, err := verifyAdminKey(r.Context(), queries, token)
 				if err != nil {
-					writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
-					return
-				}
-				now := time.Now().UTC()
-				var revokedAt *time.Time
-				if row.RevokedAt.Valid {
-					revokedAt = &row.RevokedAt.Time
-				}
-				var expiresAt *time.Time
-				if row.ExpiresAt.Valid {
-					expiresAt = &row.ExpiresAt.Time
-				}
-				switch lifecycle.APIKeyStateFor(revokedAt, expiresAt, now) {
-				case lifecycle.APIKeyRevoked:
-					writeProblem(w, http.StatusUnauthorized, "admin key revoked")
-					return
-				case lifecycle.APIKeyExpired:
-					writeProblem(w, http.StatusUnauthorized, "admin key expired")
+					var failure *problem.Problem
+					if errors.As(err, &failure) {
+						problem.Respond(w, failure)
+						return
+					}
+					problem.Write(w, http.StatusInternalServerError, "failed to verify admin key")
 					return
 				}
 				if touch.shouldTouch(row.KeyHash, now) {
@@ -126,16 +132,16 @@ func adminAuthMiddleware(queries *store.Queries, sessions *controlplane.SessionS
 			}
 			cookie, err := r.Cookie(adminSessionCookieName)
 			if err != nil || cookie.Value == "" {
-				writeProblem(w, http.StatusUnauthorized, "missing admin credential")
+				problem.Write(w, http.StatusUnauthorized, "missing admin credential")
 				return
 			}
 			session, err := sessions.Verify(cookie.Value)
 			if errors.Is(err, controlplane.ErrSessionExpired) {
-				writeProblem(w, http.StatusUnauthorized, "admin session expired")
+				problem.Write(w, http.StatusUnauthorized, "admin session expired")
 				return
 			}
 			if err != nil {
-				writeProblem(w, http.StatusUnauthorized, "invalid admin session")
+				problem.Write(w, http.StatusUnauthorized, "invalid admin session")
 				return
 			}
 			expiresAt := session.ExpiresAt
@@ -171,7 +177,7 @@ func adminCSRFMiddleware(next http.Handler) http.Handler {
 		}
 		provided := r.Header.Get("X-CSRF-Token")
 		if provided == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(identity.CSRFToken)) != 1 {
-			writeProblem(w, http.StatusForbidden, "invalid CSRF token")
+			problem.Write(w, http.StatusForbidden, "invalid CSRF token")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -184,17 +190,13 @@ func adminScopeMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == "/api/v1/admin/session/logout" {
-			next.ServeHTTP(w, r)
-			return
-		}
 		identity, ok := adminIdentityFromContext(r.Context())
 		if !ok {
 			next.ServeHTTP(w, r)
 			return
 		}
 		if identity.Scope != controlplane.AdminScopeFull {
-			writeProblem(w, http.StatusForbidden, "read-scoped admin key cannot mutate")
+			problem.Write(w, http.StatusForbidden, "read-scoped admin key cannot mutate")
 			return
 		}
 		next.ServeHTTP(w, r)

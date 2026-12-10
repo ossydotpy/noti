@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -56,17 +56,6 @@ func computeRequestHash(method string, path string, body []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func writeCodedProblem(w http.ResponseWriter, status int, code string, detail string) {
-	problem := newProblemWithCode(status, code, detail)
-	encoded, err := json.Marshal(problem)
-	if err != nil {
-		return
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	_, _ = w.Write(encoded)
-}
-
 func loadClaimOutcome(ctx context.Context, queries *store.Queries, projectID pgtype.UUID, request idempotencyRequest) (lifecycle.IdempotencyClaimState, string, int, error) {
 	claim, err := queries.GetIdempotencyClaim(ctx, store.GetIdempotencyClaimParams{ProjectID: projectID, Key: request.Key})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -89,11 +78,11 @@ func loadClaimOutcome(ctx context.Context, queries *store.Queries, projectID pgt
 	return state, claim.ResponseBody.String, int(claim.ResponseStatus.Int32), nil
 }
 
-func claimProblem(state lifecycle.IdempotencyClaimState) *Problem {
+func claimProblem(state lifecycle.IdempotencyClaimState) *problem.Problem {
 	if state == lifecycle.IdempotencyConflict {
-		return newProblemWithCode(http.StatusConflict, "idempotency_key_conflict", "idempotency key already used with a different request")
+		return problem.NewWithCode(http.StatusConflict, "idempotency_key_conflict", "idempotency key already used with a different request")
 	}
-	return newProblemWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
+	return problem.NewWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
 }
 
 func completeIdempotencyClaim(ctx context.Context, txQueries *store.Queries, projectID pgtype.UUID, request idempotencyRequest, status int, responseBytes []byte) error {
@@ -109,11 +98,11 @@ func completeIdempotencyClaim(ctx context.Context, txQueries *store.Queries, pro
 
 type idempotentCreateFunc func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error)
 
-func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, request idempotencyRequest, hasRequest bool, createProblem string, commitProblem string, create idempotentCreateFunc) (int, []byte, *Problem) {
+func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, request idempotencyRequest, hasRequest bool, createProblem string, commitProblem string, create idempotentCreateFunc) (int, []byte, *problem.Problem) {
 	for attempt := 0; attempt < 3; attempt++ {
 		tx, err := deps.Pool.Begin(ctx)
 		if err != nil {
-			return 0, nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
+			return 0, nil, problem.New(http.StatusInternalServerError, "failed to begin transaction")
 		}
 		txQueries := deps.Queries.WithTx(tx)
 		if hasRequest && request.Key != "" {
@@ -127,7 +116,7 @@ func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.
 				_ = tx.Rollback(ctx)
 				state, storedBody, storedStatus, outcomeErr := loadClaimOutcome(ctx, deps.Queries, projectID, request)
 				if outcomeErr != nil {
-					return 0, nil, newProblem(http.StatusInternalServerError, "failed to read idempotency claim")
+					return 0, nil, problem.New(http.StatusInternalServerError, "failed to read idempotency claim")
 				}
 				if state == lifecycle.IdempotencyAbsent {
 					continue
@@ -139,27 +128,27 @@ func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.
 			}
 			if claimErr != nil {
 				_ = tx.Rollback(ctx)
-				return 0, nil, newProblem(http.StatusInternalServerError, "failed to claim idempotency key")
+				return 0, nil, problem.New(http.StatusInternalServerError, "failed to claim idempotency key")
 			}
 		}
 		status, responseBytes, err := create(ctx, txQueries, tx)
 		if err != nil {
 			_ = tx.Rollback(ctx)
-			return 0, nil, newProblem(http.StatusInternalServerError, createProblem)
+			return 0, nil, problem.New(http.StatusInternalServerError, createProblem)
 		}
 		if hasRequest && request.Key != "" {
 			if err := completeIdempotencyClaim(ctx, txQueries, projectID, request, status, responseBytes); err != nil {
 				_ = tx.Rollback(ctx)
-				return 0, nil, newProblem(http.StatusInternalServerError, "failed to complete idempotency claim")
+				return 0, nil, problem.New(http.StatusInternalServerError, "failed to complete idempotency claim")
 			}
 		}
 		if err := tx.Commit(ctx); err != nil {
 			_ = tx.Rollback(ctx)
-			return 0, nil, newProblem(http.StatusInternalServerError, commitProblem)
+			return 0, nil, problem.New(http.StatusInternalServerError, commitProblem)
 		}
 		return status, responseBytes, nil
 	}
-	return 0, nil, newProblemWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
+	return 0, nil, problem.NewWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
 }
 
 func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handler {
@@ -171,7 +160,7 @@ func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handl
 			}
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
-				writeProblem(w, http.StatusBadRequest, "failed to read request body")
+				problem.Write(w, http.StatusBadRequest, "failed to read request body")
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
@@ -184,13 +173,13 @@ func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handl
 			}
 			projectID, ok := ProjectIDFromContext(ctx)
 			if !ok {
-				writeProblem(w, http.StatusInternalServerError, "project context missing")
+				problem.Write(w, http.StatusInternalServerError, "project context missing")
 				return
 			}
 			request := idempotencyRequest{Key: key, Hash: hash, RawBody: body}
 			state, storedBody, storedStatus, err := loadClaimOutcome(r.Context(), queries, projectID, request)
 			if err != nil {
-				writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
+				problem.Write(w, http.StatusServiceUnavailable, "database is not ready")
 				return
 			}
 			switch state {
@@ -201,8 +190,7 @@ func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handl
 				w.WriteHeader(storedStatus)
 				_, _ = w.Write([]byte(storedBody))
 			default:
-				problem := claimProblem(state)
-				writeCodedProblem(w, problem.Status, problem.Code, problem.Detail)
+				problem.Respond(w, claimProblem(state))
 			}
 		})
 	}

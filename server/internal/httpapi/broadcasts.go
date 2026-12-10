@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/ossydotpy/noti/server/internal/jobs"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -57,7 +58,7 @@ func broadcastAudienceType(body BroadcastRequestBody) (string, error) {
 	if *body.Audience.Type == "all" {
 		return "all", nil
 	}
-	return "", newValidationProblem(map[string]string{"audience": fmt.Sprintf("unsupported audience type '%s'", *body.Audience.Type)})
+	return "", problem.NewValidation(map[string]string{"audience": fmt.Sprintf("unsupported audience type '%s'", *body.Audience.Type)})
 }
 
 type createBroadcastInput struct {
@@ -207,16 +208,16 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 		sendBody := input.Body.toSendRequestBody()
 		validated, err := validateSendRequest(ctx, deps, projectID, sendBody, false)
 		if err != nil {
-			if problem, isProblem := err.(*Problem); isProblem {
-				return nil, problem
+			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
+				return nil, problemResponse
 			}
-			return nil, newProblem(http.StatusInternalServerError, "failed to validate send request")
+			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
 		}
 		if deps.RiverClient == nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create broadcast")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create broadcast")
 		}
 		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problem := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create broadcast", "failed to commit broadcast", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create broadcast", "failed to commit broadcast", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
 			expectedCount, err := txQueries.CountBroadcastRecipientsAll(ctx, store.CountBroadcastRecipientsAllParams{
 				ProjectID: projectID,
 				HasInApp:  hasChannel(input.Body.Channels, "in_app"),
@@ -247,12 +248,12 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 			responseBytes, err := json.Marshal(broadcastToResponse(broadcast))
 			return http.StatusAccepted, responseBytes, err
 		})
-		if problem != nil {
-			return nil, problem
+		if problemResponse != nil {
+			return nil, problemResponse
 		}
 		var response BroadcastResponse
 		if err := json.Unmarshal(rawBody, &response); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
+			return nil, problem.New(http.StatusInternalServerError, "failed to decode stored response")
 		}
 		return &createBroadcastOutput{Status: status, Body: response}, nil
 	})
@@ -289,7 +290,7 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 			}
 		}
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		params := store.ListBroadcastsCursorParams{
 			ProjectID:  projectID,
@@ -303,7 +304,7 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListBroadcastsCursor(ctx, params)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list broadcasts")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list broadcasts")
 		}
 		data := make([]BroadcastResponse, 0, limit)
 		var nextCursor *string
@@ -330,14 +331,14 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 		}
 		broadcastID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "broadcast not found")
+			return nil, problem.New(http.StatusNotFound, "broadcast not found")
 		}
 		broadcast, err := deps.Queries.GetBroadcastByID(ctx, store.GetBroadcastByIDParams{ID: broadcastID, ProjectID: projectID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "broadcast not found")
+			return nil, problem.New(http.StatusNotFound, "broadcast not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get broadcast")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get broadcast")
 		}
 		return &getBroadcastOutput{Body: broadcastToResponse(broadcast)}, nil
 	})
@@ -355,17 +356,17 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 		}
 		broadcastID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "broadcast not found")
+			return nil, problem.New(http.StatusNotFound, "broadcast not found")
 		}
 		broadcast, err := deps.Queries.CancelBroadcast(ctx, store.CancelBroadcastParams{ID: broadcastID, ProjectID: projectID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			broadcast, err = deps.Queries.GetBroadcastByID(ctx, store.GetBroadcastByIDParams{ID: broadcastID, ProjectID: projectID})
 			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, newProblem(http.StatusNotFound, "broadcast not found")
+				return nil, problem.New(http.StatusNotFound, "broadcast not found")
 			}
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to cancel broadcast")
+			return nil, problem.New(http.StatusInternalServerError, "failed to cancel broadcast")
 		}
 		return &cancelBroadcastOutput{Status: http.StatusOK, Body: broadcastToResponse(broadcast)}, nil
 	})

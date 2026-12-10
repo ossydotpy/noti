@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/ossydotpy/noti/server/internal/jobs"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -151,13 +152,13 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 	}
 	if sourceCount > 1 {
 		if contentPresent {
-			addFieldError(fields, "content", "only one of content, template_id, template_name may be provided")
+			problem.AddFieldError(fields, "content", "only one of content, template_id, template_name may be provided")
 		}
 		if templateIDPresent {
-			addFieldError(fields, "template_id", "only one of content, template_id, template_name may be provided")
+			problem.AddFieldError(fields, "template_id", "only one of content, template_id, template_name may be provided")
 		}
 		if templateNamePresent {
-			addFieldError(fields, "template_name", "only one of content, template_id, template_name may be provided")
+			problem.AddFieldError(fields, "template_name", "only one of content, template_id, template_name may be provided")
 		}
 	}
 	if len(body.Channels) == 0 {
@@ -166,7 +167,7 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 		seen := map[string]bool{}
 		for _, channel := range body.Channels {
 			if seen[channel] {
-				addFieldError(fields, "channels", fmt.Sprintf("duplicate channel '%s'", channel))
+				problem.AddFieldError(fields, "channels", fmt.Sprintf("duplicate channel '%s'", channel))
 			}
 			seen[channel] = true
 		}
@@ -199,7 +200,7 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 		titleEmpty := body.Content.Title == nil || *body.Content.Title == ""
 		bodyEmpty := body.Content.Body == nil || *body.Content.Body == ""
 		if titleEmpty && bodyEmpty {
-			addFieldError(fields, "content", "title and body must not both be empty")
+			problem.AddFieldError(fields, "content", "title and body must not both be empty")
 		}
 	}
 	var resolvedTemplate *store.Template
@@ -235,7 +236,7 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 				if templateIDPresent {
 					field = "template_id"
 				}
-				addFieldError(fields, field, fmt.Sprintf("template channel '%s' does not match requested channel '%s'", resolvedTemplate.Channel, channel))
+				problem.AddFieldError(fields, field, fmt.Sprintf("template channel '%s' does not match requested channel '%s'", resolvedTemplate.Channel, channel))
 				break
 			}
 		}
@@ -249,11 +250,11 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 			return validatedSend{}, err
 		}
 		if !configured {
-			addFieldError(fields, "channels", fmt.Sprintf("no configured provider for channel '%s'", channel))
+			problem.AddFieldError(fields, "channels", fmt.Sprintf("no configured provider for channel '%s'", channel))
 		}
 	}
 	if len(fields) > 0 {
-		return validatedSend{}, newValidationProblem(fields)
+		return validatedSend{}, problem.NewValidation(fields)
 	}
 	result.Template = resolvedTemplate
 	if contentPresent {
@@ -315,13 +316,13 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		}
 		validated, err := validateSendRequest(ctx, deps, projectID, input.Body, true)
 		if err != nil {
-			if problem, isProblem := err.(*Problem); isProblem {
-				return nil, problem
+			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
+				return nil, problemResponse
 			}
-			return nil, newProblem(http.StatusInternalServerError, "failed to validate send request")
+			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
 		}
 		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problem := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notification", "failed to commit notification", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notification", "failed to commit notification", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
 			notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, validated.Subscriber, input.Body, validated)
 			if err != nil {
 				return 0, nil, err
@@ -329,12 +330,12 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 			responseBytes, err := json.Marshal(notificationToResponse(notification))
 			return http.StatusAccepted, responseBytes, err
 		})
-		if problem != nil {
-			return nil, problem
+		if problemResponse != nil {
+			return nil, problemResponse
 		}
 		var response NotificationResponse
 		if err := json.Unmarshal(rawBody, &response); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
+			return nil, problem.New(http.StatusInternalServerError, "failed to decode stored response")
 		}
 		return &sendOutput{Status: status, Body: response}, nil
 	})
@@ -352,24 +353,24 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		}
 		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "topic not found")
+			return nil, problem.New(http.StatusNotFound, "topic not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get topic")
 		}
 		validated, err := validateSendRequest(ctx, deps, projectID, input.Body, false)
 		if err != nil {
-			if problem, isProblem := err.(*Problem); isProblem {
-				return nil, problem
+			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
+				return nil, problemResponse
 			}
-			return nil, newProblem(http.StatusInternalServerError, "failed to validate send request")
+			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
 		}
 		recipients, err := deps.Queries.ListTopicRecipients(ctx, store.ListTopicRecipientsParams{ProjectID: projectID, TopicID: topic.ID})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list topic recipients")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list topic recipients")
 		}
 		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problem := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notifications", "failed to commit notifications", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notifications", "failed to commit notifications", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
 			response := TopicsSendResponse{
 				TopicSlug:       input.Slug,
 				Channels:        append([]string(nil), input.Body.Channels...),
@@ -389,12 +390,12 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 			responseBytes, err := json.Marshal(response)
 			return http.StatusAccepted, responseBytes, err
 		})
-		if problem != nil {
-			return nil, problem
+		if problemResponse != nil {
+			return nil, problemResponse
 		}
 		var replayed TopicsSendResponse
 		if err := json.Unmarshal(rawBody, &replayed); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to decode stored response")
+			return nil, problem.New(http.StatusInternalServerError, "failed to decode stored response")
 		}
 		return &topicSendOutput{Status: status, Body: replayed}, nil
 	})
@@ -411,19 +412,19 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		}
 		notificationID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "notification not found")
+			return nil, problem.New(http.StatusNotFound, "notification not found")
 		}
 		notification, err := deps.Queries.GetNotificationByID(ctx, store.GetNotificationByIDParams{ID: notificationID, ProjectID: projectID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "notification not found")
+			return nil, problem.New(http.StatusNotFound, "notification not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get notification")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get notification")
 		}
 		summary := DeliverySummaryResponse{}
 		countRows, err := deps.Queries.DeliveryStatusCounts(ctx, store.DeliveryStatusCountsParams{NotificationID: notificationID, ProjectID: projectID})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to count deliveries")
+			return nil, problem.New(http.StatusInternalServerError, "failed to count deliveries")
 		}
 		for _, row := range countRows {
 			summary.Total += int(row.Count)
@@ -440,7 +441,7 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		}
 		deliveryRows, err := deps.Queries.ListDeliveriesByNotification(ctx, store.ListDeliveriesByNotificationParams{NotificationID: notificationID, ProjectID: projectID})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list deliveries")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list deliveries")
 		}
 		deliveries := make([]DeliveryResponse, 0, len(deliveryRows))
 		for _, delivery := range deliveryRows {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -16,6 +15,7 @@ import (
 	"github.com/ossydotpy/noti/server/internal/apikey"
 	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -41,38 +41,16 @@ type whoamiOutput struct {
 	Body WhoamiResponse
 }
 
-func registerAdminSessionHandlers(publicAPI huma.API, adminAPI huma.API, deps RouterDeps, sessions *controlplane.SessionService) {
+func registerAdminSessionHandlers(publicAPI huma.API, adminSessionAPI huma.API, deps RouterDeps, sessions *controlplane.SessionService) {
 	huma.Register(publicAPI, huma.Operation{
 		OperationID: "adminLogin",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/admin/session/login",
 		Summary:     "Log in to the control plane with an admin key",
 	}, func(ctx context.Context, input *loginInput) (*loginOutput, error) {
-		rawKey := input.Body.APIKey
-		if rawKey == "" || !strings.HasPrefix(rawKey, apikey.AdminPrefix) {
-			return nil, newProblem(http.StatusUnauthorized, "invalid admin key")
-		}
-		row, err := deps.Queries.GetAdminKeyByHash(ctx, apikey.Hash(rawKey))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusUnauthorized, "invalid admin key")
-		}
+		row, now, err := verifyAdminKey(ctx, deps.Queries, input.Body.APIKey)
 		if err != nil {
-			return nil, newProblem(http.StatusServiceUnavailable, "database is not ready")
-		}
-		now := time.Now().UTC()
-		var revokedAt *time.Time
-		if row.RevokedAt.Valid {
-			revokedAt = &row.RevokedAt.Time
-		}
-		var expiresAt *time.Time
-		if row.ExpiresAt.Valid {
-			expiresAt = &row.ExpiresAt.Time
-		}
-		switch lifecycle.APIKeyStateFor(revokedAt, expiresAt, now) {
-		case lifecycle.APIKeyRevoked:
-			return nil, newProblem(http.StatusUnauthorized, "admin key revoked")
-		case lifecycle.APIKeyExpired:
-			return nil, newProblem(http.StatusUnauthorized, "admin key expired")
+			return nil, err
 		}
 		_ = deps.Queries.TouchAdminKeyLastUsed(ctx, store.TouchAdminKeyLastUsedParams{
 			ID: row.ID,
@@ -80,7 +58,7 @@ func registerAdminSessionHandlers(publicAPI huma.API, adminAPI huma.API, deps Ro
 		})
 		session, token, err := sessions.Issue(row.ID, row.Name, row.KeyPrefix, row.Scope)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create admin session")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create admin session")
 		}
 		return &loginOutput{
 			Status:    http.StatusOK,
@@ -95,7 +73,7 @@ func registerAdminSessionHandlers(publicAPI huma.API, adminAPI huma.API, deps Ro
 		}, nil
 	})
 
-	huma.Register(adminAPI, huma.Operation{
+	huma.Register(adminSessionAPI, huma.Operation{
 		OperationID: "adminLogout",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/admin/session/logout",
@@ -107,7 +85,7 @@ func registerAdminSessionHandlers(publicAPI huma.API, adminAPI huma.API, deps Ro
 		}, nil
 	})
 
-	huma.Register(adminAPI, huma.Operation{
+	huma.Register(adminSessionAPI, huma.Operation{
 		OperationID: "adminWhoami",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/admin/session/whoami",
@@ -132,16 +110,26 @@ func registerAdminSessionHandlers(publicAPI huma.API, adminAPI huma.API, deps Ro
 }
 
 func validationProblemFromFields(fields controlplane.FieldErrors) error {
-	return newValidationProblem(map[string]string(fields))
+	return problem.NewValidation(map[string]string(fields))
+}
+
+func absentOrProblem(err error, conflictDetail string, checkFailureDetail string) error {
+	if err == nil {
+		return problem.New(http.StatusConflict, conflictDetail)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	return problem.New(http.StatusInternalServerError, checkFailureDetail)
 }
 
 func adminProjectBySlug(ctx context.Context, deps RouterDeps, slug string) (store.Project, error) {
 	project, err := deps.Queries.GetProjectBySlug(ctx, slug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.Project{}, newProblem(http.StatusNotFound, "project not found")
+		return store.Project{}, problem.New(http.StatusNotFound, "project not found")
 	}
 	if err != nil {
-		return store.Project{}, newProblem(http.StatusInternalServerError, "failed to get project")
+		return store.Project{}, problem.New(http.StatusInternalServerError, "failed to get project")
 	}
 	return project, nil
 }
@@ -349,7 +337,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 	}, func(ctx context.Context, input *struct{}) (*listProjectsOutput, error) {
 		rows, err := deps.Queries.ListProjects(ctx)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list projects")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list projects")
 		}
 		data := make([]ProjectResponse, 0, len(rows))
 		for _, row := range rows {
@@ -370,14 +358,13 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		if !fields.Empty() {
 			return nil, validationProblemFromFields(fields)
 		}
-		if _, err := deps.Queries.GetProjectBySlug(ctx, input.Body.Slug); err == nil {
-			return nil, newProblem(http.StatusConflict, fmt.Sprintf("project with slug %q already exists", input.Body.Slug))
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusInternalServerError, "failed to check project")
+		_, lookupErr := deps.Queries.GetProjectBySlug(ctx, input.Body.Slug)
+		if err := absentOrProblem(lookupErr, fmt.Sprintf("project with slug %q already exists", input.Body.Slug), "failed to check project"); err != nil {
+			return nil, err
 		}
 		project, err := deps.Queries.CreateProject(ctx, store.CreateProjectParams{Name: input.Body.Name, Slug: input.Body.Slug})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create project")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create project")
 		}
 		return &projectOutput{Status: http.StatusCreated, Body: projectToResponse(project)}, nil
 	})
@@ -414,7 +401,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		updated, err := deps.Queries.UpdateProjectName(ctx, store.UpdateProjectNameParams{Name: input.Body.Name, ID: project.ID})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to update project")
+			return nil, problem.New(http.StatusInternalServerError, "failed to update project")
 		}
 		return &projectOutput{Status: http.StatusOK, Body: projectToResponse(updated)}, nil
 	})
@@ -431,7 +418,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListProvidersByProject(ctx, project.ID)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list providers")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list providers")
 		}
 		data := make([]ProviderResponse, 0, len(rows))
 		for _, row := range rows {
@@ -463,10 +450,9 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		if !fields.Empty() {
 			return nil, validationProblemFromFields(fields)
 		}
-		if _, err := deps.Queries.GetProviderByNaturalKey(ctx, store.GetProviderByNaturalKeyParams{ProjectID: project.ID, ProviderType: input.Body.Type, Name: input.Body.Name}); err == nil {
-			return nil, newProblem(http.StatusConflict, fmt.Sprintf("provider %s/%s already exists in project %s", input.Body.Type, input.Body.Name, input.Slug))
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusInternalServerError, "failed to check provider")
+		_, lookupErr := deps.Queries.GetProviderByNaturalKey(ctx, store.GetProviderByNaturalKeyParams{ProjectID: project.ID, ProviderType: input.Body.Type, Name: input.Body.Name})
+		if err := absentOrProblem(lookupErr, fmt.Sprintf("provider %s/%s already exists in project %s", input.Body.Type, input.Body.Name, input.Slug), "failed to check provider"); err != nil {
+			return nil, err
 		}
 		isActive := true
 		if input.Body.IsActive != nil {
@@ -483,7 +469,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 			SecretEnvRefs: validation.SecretRefsJSON,
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create provider")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create provider")
 		}
 		return &providerOutput{Status: http.StatusCreated, Body: providerToResponse(row)}, nil
 	})
@@ -500,10 +486,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		existing, err := deps.Queries.GetProviderByNaturalKey(ctx, store.GetProviderByNaturalKeyParams{ProjectID: project.ID, ProviderType: input.ProviderType, Name: input.Name})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "provider not found")
+			return nil, problem.New(http.StatusNotFound, "provider not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get provider")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get provider")
 		}
 		validation := controlplane.ValidateProviderWrite(deps.Registry, input.ProviderType, providerConfigRaw(input.Body.Config), input.Body.SecretEnvRefs)
 		if !validation.Fields.Empty() {
@@ -524,7 +510,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 			Name:          input.Name,
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to update provider")
+			return nil, problem.New(http.StatusInternalServerError, "failed to update provider")
 		}
 		return &providerOutput{Status: http.StatusOK, Body: providerToResponse(updated)}, nil
 	})
@@ -541,10 +527,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.DeleteProvider(ctx, store.DeleteProviderParams{ProjectID: project.ID, ProviderType: input.ProviderType, Name: input.Name})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to delete provider")
+			return nil, problem.New(http.StatusInternalServerError, "failed to delete provider")
 		}
 		if rows == 0 {
-			return nil, newProblem(http.StatusNotFound, "provider not found")
+			return nil, problem.New(http.StatusNotFound, "provider not found")
 		}
 		return &deleteProviderOutput{Status: http.StatusNoContent}, nil
 	})
@@ -561,10 +547,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		row, err := deps.Queries.GetProviderByNaturalKey(ctx, store.GetProviderByNaturalKeyParams{ProjectID: project.ID, ProviderType: input.ProviderType, Name: input.Name})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "provider not found")
+			return nil, problem.New(http.StatusNotFound, "provider not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get provider")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get provider")
 		}
 		fields := controlplane.FieldErrors{}
 		if input.Body.To == "" {
@@ -628,7 +614,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListTemplatesByProject(ctx, project.ID)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list templates")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list templates")
 		}
 		data := []TemplateResponse{}
 		for _, row := range controlplane.LatestTemplates(rows) {
@@ -651,10 +637,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		row, err := deps.Queries.GetLatestTemplateByName(ctx, store.GetLatestTemplateByNameParams{Name: input.Name, ProjectID: project.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "template not found")
+			return nil, problem.New(http.StatusNotFound, "template not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get template")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get template")
 		}
 		return &templateOutput{Status: http.StatusOK, Body: templateToResponse(row)}, nil
 	})
@@ -675,7 +661,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		row, action, err := controlplane.UpsertTemplate(ctx, deps.Queries, project.ID, input.Name, input.Body.Channel, input.Body.Description, input.Body.Content, input.Body.Variables)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to upsert template")
+			return nil, problem.New(http.StatusInternalServerError, "failed to upsert template")
 		}
 		status := http.StatusOK
 		if action == controlplane.TemplateCreated {
@@ -696,7 +682,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListTopicsByProject(ctx, project.ID)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list topics")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list topics")
 		}
 		data := make([]TopicResponse, 0, len(rows))
 		for _, row := range rows {
@@ -725,10 +711,9 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		if !fields.Empty() {
 			return nil, validationProblemFromFields(fields)
 		}
-		if _, err := deps.Queries.GetTopicByNaturalKey(ctx, store.GetTopicByNaturalKeyParams{ProjectID: project.ID, Slug: topicSlug}); err == nil {
-			return nil, newProblem(http.StatusConflict, fmt.Sprintf("topic with slug %q already exists in project %q", topicSlug, input.Slug))
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusInternalServerError, "failed to check topic")
+		_, lookupErr := deps.Queries.GetTopicByNaturalKey(ctx, store.GetTopicByNaturalKeyParams{ProjectID: project.ID, Slug: topicSlug})
+		if err := absentOrProblem(lookupErr, fmt.Sprintf("topic with slug %q already exists in project %q", topicSlug, input.Slug), "failed to check topic"); err != nil {
+			return nil, err
 		}
 		description := pgtype.Text{}
 		if input.Body.Description != nil {
@@ -741,7 +726,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 			Description: description,
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create topic")
 		}
 		return &topicOutput{Status: http.StatusCreated, Body: topicToResponse(row)}, nil
 	})
@@ -758,10 +743,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		existing, err := deps.Queries.GetTopicByNaturalKey(ctx, store.GetTopicByNaturalKeyParams{ProjectID: project.ID, Slug: input.Topic})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "topic not found")
+			return nil, problem.New(http.StatusNotFound, "topic not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get topic")
 		}
 		topicName := existing.Name
 		if input.Body.Name != nil && *input.Body.Name != "" {
@@ -778,10 +763,10 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 			Slug:        input.Topic,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "topic not found")
+			return nil, problem.New(http.StatusNotFound, "topic not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to update topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to update topic")
 		}
 		return &topicOutput{Status: http.StatusOK, Body: topicToResponse(row)}, nil
 	})
@@ -798,7 +783,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListAPIKeysByProject(ctx, project.ID)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list project API keys")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list project API keys")
 		}
 		data := make([]ProjectAPIKeyResponse, 0, len(rows))
 		for _, row := range rows {
@@ -831,7 +816,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		rawKey, keyHash, keyPrefix, err := apikey.Generate()
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to generate project API key")
+			return nil, problem.New(http.StatusInternalServerError, "failed to generate project API key")
 		}
 		var expiresAt pgtype.Timestamptz
 		if input.Body.ExpiresInDays != nil {
@@ -846,7 +831,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 			RevokedAt: pgtype.Timestamptz{},
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create project API key")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create project API key")
 		}
 		return &createProjectAPIKeyOutput{
 			Status: http.StatusCreated,
@@ -869,16 +854,16 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		}
 		matches, err := deps.Queries.ListAPIKeysByPrefix(ctx, store.ListAPIKeysByPrefixParams{ProjectID: project.ID, KeyPrefix: input.Prefix})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to find project API key")
+			return nil, problem.New(http.StatusInternalServerError, "failed to find project API key")
 		}
 		if len(matches) == 0 {
-			return nil, newProblem(http.StatusNotFound, "project API key not found")
+			return nil, problem.New(http.StatusNotFound, "project API key not found")
 		}
 		if len(matches) > 1 {
-			return nil, newProblem(http.StatusConflict, "prefix matches more than one project API key")
+			return nil, problem.New(http.StatusConflict, "prefix matches more than one project API key")
 		}
 		if _, err := deps.Queries.RevokeAPIKeyByID(ctx, store.RevokeAPIKeyByIDParams{ID: matches[0].ID, ProjectID: project.ID}); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to revoke project API key")
+			return nil, problem.New(http.StatusInternalServerError, "failed to revoke project API key")
 		}
 		return &deleteOutput{Status: http.StatusNoContent}, nil
 	})
@@ -891,7 +876,7 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 	}, func(ctx context.Context, input *struct{}) (*instanceHealthOutput, error) {
 		status, err := controlplane.BuildStatus(ctx, deps.Pool, "")
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to build instance status")
+			return nil, problem.New(http.StatusInternalServerError, "failed to build instance status")
 		}
 		return &instanceHealthOutput{Body: InstanceHealthResponse{
 			Status: status,
@@ -905,10 +890,6 @@ func registerAdminResourceHandlers(api huma.API, deps RouterDeps) {
 		Path:        "/api/v1/admin/provider-types",
 		Summary:     "List provider types with their config schemas",
 	}, func(ctx context.Context, input *struct{}) (*providerTypesOutput, error) {
-		registry := deps.Registry
-		if registry == nil {
-			registry = providers.Bundled()
-		}
-		return &providerTypesOutput{Body: ProviderTypesResponse{Data: controlplane.ProviderTypeCatalog(registry)}}, nil
+		return &providerTypesOutput{Body: ProviderTypesResponse{Data: controlplane.ProviderTypeCatalog(deps.Registry)}}, nil
 	})
 }

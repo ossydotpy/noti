@@ -24,6 +24,7 @@ import (
 	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/inapp"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/ratelimit"
 	"github.com/ossydotpy/noti/server/internal/store"
@@ -84,7 +85,7 @@ func UserAgentFromContext(ctx context.Context) string {
 func projectIDOrProblem(ctx context.Context) (pgtype.UUID, error) {
 	projectID, ok := ProjectIDFromContext(ctx)
 	if !ok {
-		return pgtype.UUID{}, newProblem(http.StatusInternalServerError, "project context missing")
+		return pgtype.UUID{}, problem.New(http.StatusInternalServerError, "project context missing")
 	}
 	return projectID, nil
 }
@@ -96,7 +97,7 @@ func subscriberOrProblem(ctx context.Context) (pgtype.UUID, store.Subscriber, er
 	}
 	subscriber, ok := SubscriberFromContext(ctx)
 	if !ok {
-		return pgtype.UUID{}, store.Subscriber{}, newProblem(http.StatusInternalServerError, "subscriber context missing")
+		return pgtype.UUID{}, store.Subscriber{}, problem.New(http.StatusInternalServerError, "subscriber context missing")
 	}
 	return projectID, subscriber, nil
 }
@@ -111,7 +112,15 @@ func requestMetadataMiddleware(next http.Handler) http.Handler {
 
 func writeRateLimited(w http.ResponseWriter, retryAfterSeconds int) {
 	w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
-	writeCodedProblem(w, http.StatusTooManyRequests, "too_many_requests", "too many requests")
+	problem.WriteCoded(w, http.StatusTooManyRequests, "too_many_requests", "too many requests")
+}
+
+func problemNotFound(w http.ResponseWriter, r *http.Request) {
+	problem.Write(w, http.StatusNotFound, "route not found")
+}
+
+func problemMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	problem.Write(w, http.StatusMethodNotAllowed, "method not allowed")
 }
 
 func pathRateLimitMiddleware(allow func(string) (bool, int), method string, path string) func(http.Handler) http.Handler {
@@ -160,16 +169,16 @@ func satMiddleware(service *inapp.Service) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token, ok := parseBearerToken(r.Header.Get("Authorization"))
 			if !ok {
-				writeCodedProblem(w, http.StatusUnauthorized, "invalid_token", "missing or malformed Authorization header")
+				problem.WriteCoded(w, http.StatusUnauthorized, "invalid_token", "missing or malformed Authorization header")
 				return
 			}
 			_, subscriber, err := service.VerifySAT(r.Context(), token)
 			if errors.Is(err, inapp.ErrTokenExpired) {
-				writeCodedProblem(w, http.StatusUnauthorized, "token_expired", "token expired")
+				problem.WriteCoded(w, http.StatusUnauthorized, "token_expired", "token expired")
 				return
 			}
 			if err != nil {
-				writeCodedProblem(w, http.StatusUnauthorized, "invalid_token", "invalid token")
+				problem.WriteCoded(w, http.StatusUnauthorized, "invalid_token", "invalid token")
 				return
 			}
 			ctx := context.WithValue(r.Context(), projectIDContextKey, subscriber.ProjectID)
@@ -237,38 +246,42 @@ func (t *apiKeyTouchTracker) shouldTouch(keyHash string, now time.Time) bool {
 	return true
 }
 
+func apiKeyState(revokedAt pgtype.Timestamptz, expiresAt pgtype.Timestamptz, now time.Time) lifecycle.APIKeyState {
+	var revoked *time.Time
+	if revokedAt.Valid {
+		revoked = &revokedAt.Time
+	}
+	var expires *time.Time
+	if expiresAt.Valid {
+		expires = &expiresAt.Time
+	}
+	return lifecycle.APIKeyStateFor(revoked, expires, now)
+}
+
 func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token, ok := bearerToken(r.Header.Get("Authorization"))
 			if !ok {
-				writeProblem(w, http.StatusUnauthorized, "missing or malformed Authorization header")
+				problem.Write(w, http.StatusUnauthorized, "missing or malformed Authorization header")
 				return
 			}
 			row, err := queries.GetAPIKeyByHash(r.Context(), apikey.Hash(token))
 			if errors.Is(err, pgx.ErrNoRows) {
-				writeProblem(w, http.StatusUnauthorized, "invalid API key")
+				problem.Write(w, http.StatusUnauthorized, "invalid API key")
 				return
 			}
 			if err != nil {
-				writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
+				problem.Write(w, http.StatusServiceUnavailable, "database is not ready")
 				return
 			}
 			now := time.Now().UTC()
-			var revokedAt *time.Time
-			if row.RevokedAt.Valid {
-				revokedAt = &row.RevokedAt.Time
-			}
-			var expiresAt *time.Time
-			if row.ExpiresAt.Valid {
-				expiresAt = &row.ExpiresAt.Time
-			}
-			switch lifecycle.APIKeyStateFor(revokedAt, expiresAt, now) {
+			switch apiKeyState(row.RevokedAt, row.ExpiresAt, now) {
 			case lifecycle.APIKeyRevoked:
-				writeProblem(w, http.StatusUnauthorized, "API key revoked")
+				problem.Write(w, http.StatusUnauthorized, "API key revoked")
 				return
 			case lifecycle.APIKeyExpired:
-				writeProblem(w, http.StatusUnauthorized, "API key expired")
+				problem.Write(w, http.StatusUnauthorized, "API key expired")
 				return
 			}
 			if touch.shouldTouch(row.KeyHash, now) {
@@ -299,7 +312,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	limiter := ratelimit.NewLimiter(limits.MintPerMin, limits.RefreshPerMin, limits.FeedPerMin)
 	sendBucket := ratelimit.NewBucket(limits.SendPerMin)
 	tokenService := inapp.NewService(queries, deps.SATSecret)
-	installProblemError()
+	problem.Install()
 	router := chi.NewRouter()
 	router.NotFound(problemNotFound)
 	router.MethodNotAllowed(problemMethodNotAllowed)
@@ -318,7 +331,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			defer cancel()
 			if err := pool.Ping(ctx); err != nil {
-				writeProblem(w, http.StatusServiceUnavailable, "database is not ready")
+				problem.Write(w, http.StatusServiceUnavailable, "database is not ready")
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -346,10 +359,18 @@ func NewRouter(deps RouterDeps) http.Handler {
 
 	sessionService := controlplane.NewSessionService(deps.SATSecret)
 	adminTouch := newAPIKeyTouchTracker()
-	var adminGroup chi.Router
-	router.Group(func(r chi.Router) {
+	adminAuthenticated := func(r chi.Router) {
 		r.Use(adminAuthMiddleware(queries, sessionService, adminTouch))
 		r.Use(adminCSRFMiddleware)
+	}
+	var adminSessionGroup chi.Router
+	router.Group(func(r chi.Router) {
+		adminAuthenticated(r)
+		adminSessionGroup = r
+	})
+	var adminGroup chi.Router
+	router.Group(func(r chi.Router) {
+		adminAuthenticated(r)
 		r.Use(adminScopeMiddleware)
 		adminGroup = r
 	})
@@ -378,7 +399,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 	api := humachi.New(protected, protectedConfig)
 	satAPI := humachi.New(satGroup, satConfig)
 	adminAPI := humachi.New(adminGroup, adminConfig)
-	registerAdminSessionHandlers(publicAPI, adminAPI, deps, sessionService)
+	adminSessionAPI := humachi.New(adminSessionGroup, adminConfig)
+	registerAdminSessionHandlers(publicAPI, adminSessionAPI, deps, sessionService)
 	registerAdminResourceHandlers(adminAPI, deps)
 	registerSubscriberHandlers(api, deps)
 	registerDeviceHandlers(api, deps)

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,33 +87,11 @@ func writeResourceJSON(out io.Writer, value any) error {
 	return json.NewEncoder(out).Encode(value)
 }
 
-func slugifyTopicName(name string) (string, error) {
-	slug := controlplane.Slugify(name)
-	if slug == "" {
-		return "", fmt.Errorf("cannot derive slug from name %q", name)
-	}
-	return slug, nil
-}
-
-func parseResourceSecretRefs(raw []byte) (map[string]string, error) {
-	refs := map[string]string{}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return refs, nil
-	}
-	if err := json.Unmarshal(raw, &refs); err != nil {
-		return nil, err
-	}
-	if refs == nil {
-		refs = map[string]string{}
-	}
-	return refs, nil
-}
-
 func formatResourceSecretRefs(refs map[string]string) string {
 	if len(refs) == 0 {
 		return "-"
 	}
-	keys := sortedKeys(refs)
+	keys := controlplane.SortedKeys(refs)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, key+"="+refs[key])
@@ -589,7 +566,7 @@ func runProviderList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 	if asJSON {
 		rows := []providerJSONRow{}
 		for _, providerRow := range providerRows {
-			refs, err := parseResourceSecretRefs(providerRow.SecretEnvRefs)
+			refs, err := controlplane.ParseSecretRefs(providerRow.SecretEnvRefs)
 			if err != nil {
 				return fmt.Errorf("parse secret_env_refs for provider %s/%s: %w", providerRow.ProviderType, providerRow.Name, err)
 			}
@@ -606,7 +583,7 @@ func runProviderList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 	}
 	rows := [][]string{}
 	for _, providerRow := range providerRows {
-		refs, err := parseResourceSecretRefs(providerRow.SecretEnvRefs)
+		refs, err := controlplane.ParseSecretRefs(providerRow.SecretEnvRefs)
 		if err != nil {
 			return fmt.Errorf("parse secret_env_refs for provider %s/%s: %w", providerRow.ProviderType, providerRow.Name, err)
 		}
@@ -844,17 +821,9 @@ func runTopicCreate(cmd *cobra.Command, projectSlug string, name string, slug st
 	if name == "" {
 		return fmt.Errorf("--name is required for project %q", projectSlug)
 	}
-	topicSlug := slug
-	if topicSlug != "" {
-		if !controlplane.TopicSlugPattern.MatchString(topicSlug) {
-			return fmt.Errorf("invalid topic slug %q", topicSlug)
-		}
-	} else {
-		derivedSlug, err := slugifyTopicName(name)
-		if err != nil {
-			return err
-		}
-		topicSlug = derivedSlug
+	topicSlug, fields := controlplane.ResolveTopicSlug(name, slug)
+	if !fields.Empty() {
+		return errors.New(strings.Join(fields.Messages(), "; "))
 	}
 	descriptionText := pgtype.Text{}
 	if description != "" {
