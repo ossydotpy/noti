@@ -2,9 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,17 +49,49 @@ type RouterDeps struct {
 	SATSecret   string
 	IsDev       bool
 	RateLimits  RateLimits
+	Logger      *slog.Logger
 }
 
 type contextKey string
 
 const (
-	projectIDContextKey  contextKey = "project_id"
-	apiKeyIDContextKey   contextKey = "api_key_id"
-	subscriberContextKey contextKey = "subscriber"
-	clientIPContextKey   contextKey = "client_ip"
-	userAgentContextKey  contextKey = "user_agent"
+	projectIDContextKey        contextKey = "project_id"
+	apiKeyIDContextKey         contextKey = "api_key_id"
+	subscriberContextKey       contextKey = "subscriber"
+	clientIPContextKey         contextKey = "client_ip"
+	userAgentContextKey        contextKey = "user_agent"
+	requestIDContextKey        contextKey = "request_id"
+	requestLogFieldsContextKey contextKey = "request_log_fields"
 )
+
+const requestIDHeader = "X-Request-Id"
+
+type requestLogFields struct {
+	projectID pgtype.UUID
+	apiKeyID  pgtype.UUID
+}
+
+func RequestIDFromContext(ctx context.Context) string {
+	value, _ := ctx.Value(requestIDContextKey).(string)
+	return value
+}
+
+func requestLogFieldsFromContext(ctx context.Context) (*requestLogFields, bool) {
+	value, ok := ctx.Value(requestLogFieldsContextKey).(*requestLogFields)
+	return value, ok
+}
+
+func withPrincipalContext(ctx context.Context, projectID pgtype.UUID, apiKeyID pgtype.UUID) context.Context {
+	ctx = context.WithValue(ctx, projectIDContextKey, projectID)
+	if apiKeyID.Valid {
+		ctx = context.WithValue(ctx, apiKeyIDContextKey, apiKeyID)
+	}
+	if fields, ok := requestLogFieldsFromContext(ctx); ok {
+		fields.projectID = projectID
+		fields.apiKeyID = apiKeyID
+	}
+	return ctx
+}
 
 func ProjectIDFromContext(ctx context.Context) (pgtype.UUID, bool) {
 	value, ok := ctx.Value(projectIDContextKey).(pgtype.UUID)
@@ -108,6 +144,142 @@ func requestMetadataMiddleware(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, userAgentContextKey, r.UserAgent())
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func installObservability(router chi.Router, logger *slog.Logger) {
+	router.Use(requestIDMiddleware)
+	router.Use(observeRequests(logger))
+}
+
+func requestIDMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := usableRequestID(r.Header.Get(requestIDHeader))
+		if requestID == "" {
+			requestID = newRequestID()
+		}
+		w.Header().Set(requestIDHeader, requestID)
+		ctx := context.WithValue(r.Context(), requestIDContextKey, requestID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func usableRequestID(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || len(trimmed) > 128 {
+		return ""
+	}
+	for _, char := range trimmed {
+		if char < 0x21 || char > 0x7e {
+			return ""
+		}
+	}
+	return trimmed
+}
+
+func newRequestID() string {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(raw[:])
+}
+
+func probePath(path string) bool {
+	return path == "/healthz" || path == "/readyz"
+}
+
+func levelForStatus(status int) slog.Level {
+	if status >= http.StatusInternalServerError {
+		return slog.LevelError
+	}
+	return slog.LevelInfo
+}
+
+func requestLogAttrs(r *http.Request, recorder *statusRecorder, fields *requestLogFields, started time.Time) []slog.Attr {
+	attrs := []slog.Attr{
+		slog.String("method", r.Method),
+		slog.String("path", r.URL.Path),
+		slog.Int("status", recorder.statusCode()),
+		slog.Int64("duration_ms", time.Since(started).Milliseconds()),
+		slog.String("request_id", RequestIDFromContext(r.Context())),
+	}
+	if fields.projectID.Valid {
+		attrs = append(attrs, slog.String("project_id", fields.projectID.String()))
+	}
+	if fields.apiKeyID.Valid {
+		attrs = append(attrs, slog.String("api_key_id", fields.apiKeyID.String()))
+	}
+	return attrs
+}
+
+func observeRequests(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fields := &requestLogFields{}
+			recorder := &statusRecorder{ResponseWriter: w}
+			started := time.Now()
+			ctx := context.WithValue(r.Context(), requestLogFieldsContextKey, fields)
+			defer func() {
+				recovered := recover()
+				if recovered == nil && probePath(r.URL.Path) {
+					return
+				}
+				if recovered != nil {
+					if !recorder.wroteHeader {
+						problem.Write(recorder, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
+					}
+					attrs := requestLogAttrs(r, recorder, fields, started)
+					attrs = append(attrs, slog.Any("panic", recovered), slog.String("stack", string(debug.Stack())))
+					logger.LogAttrs(ctx, slog.LevelError, "request panicked", attrs...)
+					return
+				}
+				logger.LogAttrs(ctx, levelForStatus(recorder.statusCode()), "request completed", requestLogAttrs(r, recorder, fields, started)...)
+			}()
+			next.ServeHTTP(recorder, r.WithContext(ctx))
+		})
+	}
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.wroteHeader {
+		return
+	}
+	r.wroteHeader = true
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(data []byte) (int, error) {
+	if !r.wroteHeader {
+		r.WriteHeader(http.StatusOK)
+	}
+	return r.ResponseWriter.Write(data)
+}
+
+func (r *statusRecorder) Flush() {
+	if !r.wroteHeader {
+		r.WriteHeader(http.StatusOK)
+	}
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+func (r *statusRecorder) statusCode() int {
+	if r.status == 0 {
+		return http.StatusOK
+	}
+	return r.status
 }
 
 func writeRateLimited(w http.ResponseWriter, retryAfterSeconds int) {
@@ -181,7 +353,7 @@ func satMiddleware(service *inapp.Service) func(http.Handler) http.Handler {
 				problem.WriteCoded(w, http.StatusUnauthorized, "invalid_token", "invalid token")
 				return
 			}
-			ctx := context.WithValue(r.Context(), projectIDContextKey, subscriber.ProjectID)
+			ctx := withPrincipalContext(r.Context(), subscriber.ProjectID, pgtype.UUID{})
 			ctx = context.WithValue(ctx, subscriberContextKey, subscriber)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -290,8 +462,7 @@ func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(ht
 					At: pgtype.Timestamptz{Time: now, Valid: true},
 				})
 			}
-			ctx := context.WithValue(r.Context(), projectIDContextKey, row.ProjectID)
-			ctx = context.WithValue(ctx, apiKeyIDContextKey, row.ID)
+			ctx := withPrincipalContext(r.Context(), row.ProjectID, row.ID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -308,12 +479,17 @@ func bearerToken(header string) (string, bool) {
 func NewRouter(deps RouterDeps) http.Handler {
 	pool := deps.Pool
 	queries := deps.Queries
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
 	limits := normalizedRateLimits(deps.RateLimits)
 	limiter := ratelimit.NewLimiter(limits.MintPerMin, limits.RefreshPerMin, limits.FeedPerMin)
 	sendBucket := ratelimit.NewBucket(limits.SendPerMin)
 	tokenService := inapp.NewService(queries, deps.SATSecret)
 	problem.Install()
 	router := chi.NewRouter()
+	installObservability(router, logger)
 	router.NotFound(problemNotFound)
 	router.MethodNotAllowed(problemMethodNotAllowed)
 	router.Use(requestMetadataMiddleware)

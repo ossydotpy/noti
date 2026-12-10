@@ -1,6 +1,8 @@
 package jobs
 
 import (
+	"log/slog"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -67,6 +69,14 @@ type WorkerDeps struct {
 	Queries     *store.Queries
 	Registry    *providers.Registry
 	ArchiveDays int
+	Logger      *slog.Logger
+}
+
+func (deps WorkerDeps) logger() *slog.Logger {
+	if deps.Logger != nil {
+		return deps.Logger
+	}
+	return slog.Default()
 }
 
 func NewWorkers(deps WorkerDeps) *river.Workers {
