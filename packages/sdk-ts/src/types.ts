@@ -67,12 +67,20 @@ export interface Device {
 
 export type SubscriberDetail = Subscriber & { devices: Device[] };
 
-export interface RegisterDeviceInput {
-  subscriberExternalId?: string;
-  subscriberId?: string;
+export type RegisterDeviceInput = {
   platform: string;
   pushToken: string;
-}
+} &
+  (
+    | {
+        subscriberExternalId: string;
+        subscriberId?: never;
+      }
+    | {
+        subscriberId: string;
+        subscriberExternalId?: never;
+      }
+  );
 
 export interface Notification {
   id: string;
