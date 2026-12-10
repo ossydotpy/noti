@@ -34,7 +34,10 @@
 // send scheduled in the future returns scheduled status with zero river jobs
 // send scheduled in the past returns pending with a river job enqueued
 // notification GET from another project returns 404
-// send validation reports all violated rules in one 422 fields object
+// send validation reports all violated handler rules in one 422 fields object
+// send with an unknown priority returns 422 with fields.priority
+// send with an unknown channel returns 422 with fields.channels
+// send with an empty priority returns 422 with fields.priority
 // send with an unconfigured channel returns 422 naming the sms channel
 // send with only a schema-invalid provider config returns 422 naming the sms channel
 // send with a provider referencing an unset secret env var returns 422 naming the sms channel
@@ -809,20 +812,53 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("send validation reports all violated rules in one 422 fields object", func(t *testing.T) {
+	t.Run("send validation reports all violated handler rules in one 422 fields object", func(t *testing.T) {
 		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/subscribers", validationKey, []byte(`{"external_id":"val-user","first_name":"Val"}`), nil)
 		if status != http.StatusCreated {
 			t.Fatalf("seed validation user: got status %d (%s)", status, body)
 		}
-		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"ghost","channels":["sms","sms"],"priority":"urgent","fallback_to_sms":true,"in_app":{"category":"info"}}`), nil)
+		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"ghost","channels":["sms","sms"],"priority":"high","fallback_to_sms":true,"in_app":{"category":"info"}}`), nil)
 		if status != http.StatusUnprocessableEntity {
 			t.Fatalf("multi-rule validation: got status %d, want 422 (%s)", status, body)
 		}
 		fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
-		for _, field := range []string{"channels", "priority", "fallback_to_sms", "in_app", "subscriber_external_id", "content"} {
+		for _, field := range []string{"channels", "fallback_to_sms", "in_app", "subscriber_external_id", "content"} {
 			if _, present := fields[field]; !present {
 				t.Fatalf("multi-rule validation: fields missing %q (%s)", field, body)
 			}
+		}
+	})
+
+	t.Run("send with an unknown priority returns 422 with fields.priority", func(t *testing.T) {
+		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"priority":"urgent","content":{"title":"T","body":"B"}}`), nil)
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("unknown priority: got status %d, want 422 (%s)", status, body)
+		}
+		fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+		if _, present := fields["priority"]; !present {
+			t.Fatalf("unknown priority: fields missing priority (%s)", body)
+		}
+	})
+
+	t.Run("send with an unknown channel returns 422 with fields.channels", func(t *testing.T) {
+		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["fax"],"content":{"title":"T","body":"B"}}`), nil)
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("unknown channel: got status %d, want 422 (%s)", status, body)
+		}
+		fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+		if _, present := fields["channels"]; !present {
+			t.Fatalf("unknown channel: fields missing channels (%s)", body)
+		}
+	})
+
+	t.Run("send with an empty priority returns 422 with fields.priority", func(t *testing.T) {
+		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", validationKey, []byte(`{"subscriber_external_id":"val-user","channels":["push"],"priority":"","content":{"title":"T","body":"B"}}`), nil)
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("empty priority: got status %d, want 422 (%s)", status, body)
+		}
+		fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+		if _, present := fields["priority"]; !present {
+			t.Fatalf("empty priority: fields missing priority (%s)", body)
 		}
 	})
 

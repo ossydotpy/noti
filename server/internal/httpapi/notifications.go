@@ -32,12 +32,12 @@ type InAppOverrides struct {
 
 type SendRequestBody struct {
 	SubscriberExternalID *string         `json:"subscriber_external_id,omitempty"`
-	Channels             []string        `json:"channels,omitempty"`
+	Channels             []string        `json:"channels,omitempty" enum:"push,sms,in_app"`
 	Content              *SendContent    `json:"content,omitempty"`
 	TemplateID           *string         `json:"template_id,omitempty"`
 	TemplateName         *string         `json:"template_name,omitempty"`
 	TemplateVariables    map[string]any  `json:"template_variables,omitempty"`
-	Priority             string          `json:"priority,omitempty"`
+	Priority             *string         `json:"priority,omitempty" enum:"high,normal" default:"normal"`
 	FallbackToSMS        bool            `json:"fallback_to_sms,omitempty"`
 	ScheduledAt          *time.Time      `json:"scheduled_at,omitempty"`
 	InApp                *InAppOverrides `json:"in_app,omitempty"`
@@ -64,7 +64,7 @@ type topicSendOutput struct {
 
 type TopicsSendResponse struct {
 	TopicSlug       string   `json:"topic_slug"`
-	Channels        []string `json:"channels"`
+	Channels        []string `json:"channels" enum:"push,sms,in_app"`
 	SubscriberCount int      `json:"subscriber_count"`
 	NotificationIDs []string `json:"notification_ids"`
 }
@@ -165,20 +165,15 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 	} else {
 		seen := map[string]bool{}
 		for _, channel := range body.Channels {
-			if channel != "push" && channel != "sms" && channel != "in_app" {
-				addFieldError(fields, "channels", fmt.Sprintf("unknown channel '%s'", channel))
-			}
 			if seen[channel] {
 				addFieldError(fields, "channels", fmt.Sprintf("duplicate channel '%s'", channel))
 			}
 			seen[channel] = true
 		}
 	}
-	result.Priority = body.Priority
-	if result.Priority == "" {
-		result.Priority = "normal"
-	} else if result.Priority != "high" && result.Priority != "normal" {
-		fields["priority"] = "priority must be high or normal"
+	result.Priority = "normal"
+	if body.Priority != nil {
+		result.Priority = *body.Priority
 	}
 	if body.InApp != nil && !hasChannel(body.Channels, "in_app") {
 		fields["in_app"] = "in_app overrides require the in_app channel"

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -81,6 +82,10 @@ func newProblem(status int, detail string, errs ...error) *Problem {
 		}
 		field := converted.ErrorDetail()
 		location := field.Location
+		location = strings.TrimPrefix(location, "body.")
+		if index := strings.Index(location, "["); index >= 0 {
+			location = location[:index]
+		}
 		if location == "" {
 			location = "detail"
 		}
