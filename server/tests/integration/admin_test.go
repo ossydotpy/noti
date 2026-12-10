@@ -305,23 +305,75 @@ func TestAdminControlPlane(t *testing.T) {
 	})
 
 	t.Run("read-scoped credential cannot mutate via Bearer or cookie with 403", func(t *testing.T) {
-		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects", readKey, []byte(`{"slug":"read-app","name":"Read App"}`), nil)
-		if status != http.StatusForbidden {
-			t.Fatalf("read bearer create project: got status %d, want 403 (%s)", status, body)
+		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects", fullKey, []byte(`{"slug":"read-app","name":"Read App"}`), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("seed read-app project: got status %d, want 201 (%s)", status, body)
 		}
-		status, header, body := adminLogin(t, client, server.URL, readKey)
-		if status != http.StatusOK {
-			t.Fatalf("read login: got status %d, want 200 (%s)", status, body)
+		t.Setenv("NOTI_TEST_ADMIN_READ_EXPO_SECRET", "sentinel-read-secret")
+		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects/read-app/providers", fullKey, []byte(`{"type":"expo","name":"push-main","config":{},"secret_env_refs":{"access_token":"NOTI_TEST_ADMIN_READ_EXPO_SECRET"}}`), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("seed read-app provider: got status %d, want 201 (%s)", status, body)
 		}
-		cookie := sessionCookieHeader(t, header)
-		csrf := stringField(t, decodeObject(t, body), "csrf_token")
-		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects", "", []byte(`{"slug":"read-app","name":"Read App"}`), map[string]string{"Cookie": cookie, "X-CSRF-Token": csrf})
-		if status != http.StatusForbidden {
-			t.Fatalf("read cookie create project: got status %d, want 403 (%s)", status, body)
+		status, _, body = doRequest(t, client, http.MethodPut, server.URL+"/api/v1/admin/projects/read-app/templates/welcome", fullKey, []byte(`{"channel":"*","content":{"body":"Hello"}}`), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("seed read-app template: got status %d, want 201 (%s)", status, body)
 		}
+		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects/read-app/topics", fullKey, []byte(`{"name":"Announcements"}`), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("seed read-app topic: got status %d, want 201 (%s)", status, body)
+		}
+		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects/read-app/api-keys", fullKey, []byte(`{"name":"reader-key"}`), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("seed read-app project key: got status %d, want 201 (%s)", status, body)
+		}
+		prefix := stringField(t, decodeObject(t, body), "key_prefix")
+		t.Setenv("NOTI_TEST_ADMIN_READ_CAPTURE_SECRET", "sentinel-read-capture")
+		insertProvider(t, pool, mustProjectIDForSlug(t, queries, "read-app"), "capture", "push-test", "push", `{}`, `{"api_key":"NOTI_TEST_ADMIN_READ_CAPTURE_SECRET"}`)
+
+		mutations := []struct {
+			label  string
+			method string
+			path   string
+			body   []byte
+		}{
+			{"create project", http.MethodPost, "/api/v1/admin/projects", []byte(`{"slug":"read-new","name":"Nope"}`)},
+			{"rename project", http.MethodPatch, "/api/v1/admin/projects/read-app", []byte(`{"name":"Nope"}`)},
+			{"create provider", http.MethodPost, "/api/v1/admin/projects/read-app/providers", []byte(`{"type":"expo","name":"nope","config":{},"secret_env_refs":{"access_token":"NOTI_TEST_ADMIN_READ_EXPO_SECRET"}}`)},
+			{"update provider", http.MethodPut, "/api/v1/admin/projects/read-app/providers/expo/push-main", []byte(`{"priority":9,"config":{},"secret_env_refs":{"access_token":"NOTI_TEST_ADMIN_READ_EXPO_SECRET"}}`)},
+			{"delete provider", http.MethodDelete, "/api/v1/admin/projects/read-app/providers/capture/push-test", nil},
+			{"put template", http.MethodPut, "/api/v1/admin/projects/read-app/templates/welcome", []byte(`{"channel":"*","content":{"body":"Nope"}}`)},
+			{"create topic", http.MethodPost, "/api/v1/admin/projects/read-app/topics", []byte(`{"name":"Nope"}`)},
+			{"update topic", http.MethodPatch, "/api/v1/admin/projects/read-app/topics/announcements", []byte(`{"name":"Nope"}`)},
+			{"create project API key", http.MethodPost, "/api/v1/admin/projects/read-app/api-keys", []byte(`{"name":"nope"}`)},
+			{"revoke project API key", http.MethodDelete, "/api/v1/admin/projects/read-app/api-keys/" + prefix, nil},
+			{"provider test-send", http.MethodPost, "/api/v1/admin/projects/read-app/providers/capture/push-test/test-send", []byte(`{"to":"x","body":"y"}`)},
+		}
+
+		loginStatus, loginHeader, loginBody := adminLogin(t, client, server.URL, readKey)
+		if loginStatus != http.StatusOK {
+			t.Fatalf("read login: got status %d, want 200 (%s)", loginStatus, loginBody)
+		}
+		cookie := sessionCookieHeader(t, loginHeader)
+		csrf := stringField(t, decodeObject(t, loginBody), "csrf_token")
+
+		for _, mutation := range mutations {
+			status, _, body = doRequest(t, client, mutation.method, server.URL+mutation.path, readKey, mutation.body, nil)
+			if status != http.StatusForbidden {
+				t.Fatalf("read bearer %s: got status %d, want 403 (%s)", mutation.label, status, body)
+			}
+			status, _, body = doRequest(t, client, mutation.method, server.URL+mutation.path, "", mutation.body, map[string]string{"Cookie": cookie, "X-CSRF-Token": csrf})
+			if status != http.StatusForbidden {
+				t.Fatalf("read cookie %s: got status %d, want 403 (%s)", mutation.label, status, body)
+			}
+		}
+
 		status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/admin/projects", readKey, nil, nil)
 		if status != http.StatusOK {
 			t.Fatalf("read bearer list projects: got status %d, want 200 (%s)", status, body)
+		}
+		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/session/logout", "", []byte(`{}`), map[string]string{"Cookie": cookie, "X-CSRF-Token": csrf})
+		if status != http.StatusNoContent {
+			t.Fatalf("read cookie logout: got status %d, want 204 (%s)", status, body)
 		}
 	})
 

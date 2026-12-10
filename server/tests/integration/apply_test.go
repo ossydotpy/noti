@@ -326,7 +326,7 @@ func TestApply(t *testing.T) {
 		if err == nil {
 			t.Fatalf("apply with three validation problems unexpectedly succeeded:\n%s\n%s", stdout, stderr)
 		}
-		for _, want := range []string{"unknown provider type", "invalid config", "missing required secrets", "private_key", "expo/badconfig", "fcm/production"} {
+		for _, want := range []string{"unknown provider type", "invalid provider config", "missing required secrets", "private_key", "expo/badconfig", "fcm/production"} {
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("combined validation stderr missing %q:\n%s", want, stderr)
 			}
