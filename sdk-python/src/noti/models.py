@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 
 class _UnsetType:
@@ -24,6 +24,12 @@ class _UnsetType:
 UNSET = _UnsetType()
 
 T = TypeVar("T")
+
+Channel = Literal["push", "sms", "in_app"]
+Priority = Literal["high", "normal"]
+NotificationStatus = Literal["scheduled", "pending", "processing", "completed", "failed"]
+DeliveryStatus = Literal["pending", "sent", "delivered", "failed"]
+BroadcastStatus = Literal["pending", "fanning_out", "completed", "failed", "cancelled"]
 
 
 def _list_or_empty(value: Any) -> Any:
@@ -145,9 +151,9 @@ class Delivery:
     notification_id: str
     subscriber_id: str
     device_id: str | None
-    channel: str
+    channel: Channel
     target_address: str | None
-    status: str
+    status: DeliveryStatus
     provider_id: str | None
     provider_msg_id: str | None
     error_code: str | None
@@ -212,9 +218,9 @@ class NotificationAck:
     id: str
     project_id: str
     subscriber_id: str
-    channels: list[str]
-    priority: str
-    status: str
+    channels: list[Channel]
+    priority: Priority
+    status: NotificationStatus
     fallback_to_sms: bool
     title: str | None
     body: str | None
@@ -234,9 +240,6 @@ class NotificationAck:
         return cls(**_notification_kwargs(wire))
 
 
-Notification = NotificationAck
-
-
 @dataclass(frozen=True)
 class NotificationDetail(NotificationAck):
     delivery_summary: DeliverySummary
@@ -254,7 +257,7 @@ class NotificationDetail(NotificationAck):
 @dataclass(frozen=True)
 class TopicSendResult:
     topic_slug: str
-    channels: list[str]
+    channels: list[Channel]
     subscriber_count: int
     notification_ids: list[str]
 
@@ -273,9 +276,9 @@ class Broadcast:
     id: str
     project_id: str
     audience_type: str
-    channels: list[str]
-    priority: str
-    status: str
+    channels: list[Channel]
+    priority: Priority
+    status: BroadcastStatus
     subscriber_count: int
     notifications_created: int
     scheduled_at: str | None
@@ -322,9 +325,6 @@ class SessionTokens:
         )
 
 
-Session = SessionTokens
-
-
 @dataclass(frozen=True)
 class RevokeResult:
     revoked_count: int
@@ -338,9 +338,6 @@ class RevokeResult:
             subscriber_id=wire["subscriber_id"],
             external_id=wire["external_id"],
         )
-
-
-RevokeSessionResult = RevokeResult
 
 
 @dataclass(frozen=True)
