@@ -27,6 +27,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4",
     "@testing-library/react": "^16",
+    "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4",
