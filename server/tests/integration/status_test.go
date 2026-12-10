@@ -3,7 +3,7 @@
 // status_unreachable_database_exit1_with_json_and_stderr_error
 // doctor_all_pass_on_healthy_setup
 // doctor_fails_on_broken_secret_ref_without_leaking_secret_values
-// doctor_sat_secret_outside_dev_fails_when_unset_and_warns_in_dev_with_exit_0
+// doctor_sat_secret_fails_when_unset_in_dev_and_outside_dev
 // doctor_pending_migrations_fail_on_reachable_unmigrated_database
 
 package integration_test
@@ -232,7 +232,7 @@ func TestDoctorCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("doctor_sat_secret_outside_dev_fails_when_unset_and_warns_in_dev_with_exit_0", func(t *testing.T) {
+	t.Run("doctor_sat_secret_fails_when_unset_in_dev_and_outside_dev", func(t *testing.T) {
 		_, _, testDBURL, cleanup := newMigratedDoctorDB(t)
 		defer cleanup()
 		outsideEnv := notiScrubbedEnv("NOTI_DATABASE_URL=" + testDBURL)
@@ -252,20 +252,20 @@ func TestDoctorCommand(t *testing.T) {
 
 		devEnv := notiScrubbedEnv("NOTI_DATABASE_URL="+testDBURL, "NOTI_ENV=dev")
 		stdout, stderr, exitCode = runNotiBinary(t, binary, []string{"doctor", "--json"}, devEnv)
-		if exitCode != 0 {
-			t.Fatalf("doctor sat-secret dev: got exit %d, want 0 (stdout %q stderr %q)", exitCode, stdout, stderr)
+		if exitCode != 1 {
+			t.Fatalf("doctor sat-secret dev: got exit %d, want 1 (stdout %q stderr %q)", exitCode, stdout, stderr)
 		}
 		report = decodeObject(t, []byte(stdout))
-		if report["ok"] != true {
-			t.Fatalf("doctor sat-secret dev ok: got %v, want true (%s)", report["ok"], stdout)
+		if report["ok"] != false {
+			t.Fatalf("doctor sat-secret dev ok: got %v, want false (%s)", report["ok"], stdout)
 		}
 		checks, ok = report["checks"].([]any)
 		if !ok {
 			t.Fatalf("doctor checks: got %v, want array", report["checks"])
 		}
 		satCheck = assertDoctorCheck(t, checks, "sat-secret")
-		if satCheck["status"] != "warn" {
-			t.Fatalf("sat-secret in dev: got status %v, want warn", satCheck["status"])
+		if satCheck["status"] != "fail" {
+			t.Fatalf("sat-secret in dev: got status %v, want fail", satCheck["status"])
 		}
 	})
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -27,6 +28,7 @@ type Provider interface {
 	Key() string
 	Channel() string
 	ConfigSchema() *jsonschema.Schema
+	SchemaDocument() []byte
 	Send(ctx context.Context, msg Message, cfg json.RawMessage, secrets map[string]string) (Result, error)
 }
 
@@ -72,6 +74,27 @@ func (r *Registry) ValidateConfig(key string, cfg json.RawMessage) error {
 
 type Tester interface {
 	TestConnection(ctx context.Context, cfg json.RawMessage, secrets map[string]string) (bool, string)
+}
+
+type TypeInfo struct {
+	Key            string
+	Channel        string
+	SchemaDocument json.RawMessage
+}
+
+func (r *Registry) Types() []TypeInfo {
+	keys := make([]string, 0, len(r.providers))
+	for key := range r.providers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	infos := make([]TypeInfo, 0, len(keys))
+	for _, key := range keys {
+		provider := r.providers[key]
+		info := TypeInfo{Key: key, Channel: provider.Channel(), SchemaDocument: json.RawMessage(provider.SchemaDocument())}
+		infos = append(infos, info)
+	}
+	return infos
 }
 
 func Bundled() *Registry {

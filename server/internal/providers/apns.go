@@ -82,6 +82,10 @@ func (p *APNsProvider) ConfigSchema() *jsonschema.Schema {
 	return apnsConfigSchema
 }
 
+func (p *APNsProvider) SchemaDocument() []byte {
+	return apnsConfigSchemaDocument
+}
+
 type apnsConfig struct {
 	TeamID     string `json:"team_id"`
 	KeyID      string `json:"key_id"`

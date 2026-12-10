@@ -49,6 +49,10 @@ func (p *ArkeselProvider) ConfigSchema() *jsonschema.Schema {
 	return arkeselConfigSchema
 }
 
+func (p *ArkeselProvider) SchemaDocument() []byte {
+	return arkeselConfigSchemaDocument
+}
+
 func (p *ArkeselProvider) httpClient() *http.Client {
 	if p.HTTPClient != nil {
 		return p.HTTPClient

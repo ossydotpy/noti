@@ -413,3 +413,39 @@ func (q *Queries) UnsubscribeTopicSubscription(ctx context.Context, arg Unsubscr
 	)
 	return i, err
 }
+
+const updateTopic = `-- name: UpdateTopic :one
+UPDATE topics
+SET name = $1,
+    description = $2::text
+WHERE project_id = $3 AND slug = $4
+RETURNING id, project_id, slug, name, subscriber_count, created_at, updated_at, description
+`
+
+type UpdateTopicParams struct {
+	Name        string
+	Description pgtype.Text
+	ProjectID   pgtype.UUID
+	Slug        string
+}
+
+func (q *Queries) UpdateTopic(ctx context.Context, arg UpdateTopicParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, updateTopic,
+		arg.Name,
+		arg.Description,
+		arg.ProjectID,
+		arg.Slug,
+	)
+	var i Topic
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Slug,
+		&i.Name,
+		&i.SubscriberCount,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Description,
+	)
+	return i, err
+}

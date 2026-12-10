@@ -124,6 +124,67 @@ components:
         subscriber_id:
           type: string
       type: object
+    CreateProjectAPIKeyInputBody:
+      additionalProperties: false
+      properties:
+        expires_in_days:
+          format: int64
+          type: integer
+        name:
+          type: string
+      required:
+        - name
+      type: object
+    CreateProjectAPIKeyResponse:
+      additionalProperties: false
+      properties:
+        api_key:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        id:
+          type: string
+        key_prefix:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        name:
+          type: string
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+      required:
+        - api_key
+        - id
+        - name
+        - key_prefix
+        - created_at
+        - expires_at
+        - revoked_at
+        - last_used_at
+      type: object
+    CreateProjectInputBody:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - slug
+        - name
+      type: object
     CreateSessionBody:
       additionalProperties: false
       properties:
@@ -135,6 +196,18 @@ components:
           type: integer
         subscriber_external_id:
           type: string
+      type: object
+    CreateTopicInputBody:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - name
       type: object
     DeliveryResponse:
       additionalProperties: false
@@ -284,6 +357,35 @@ components:
         - created_at
         - updated_at
       type: object
+    DoctorCheck:
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+      required:
+        - name
+        - status
+        - message
+      type: object
+    DoctorReport:
+      additionalProperties: false
+      properties:
+        checks:
+          items:
+            $ref: '#/components/schemas/DoctorCheck'
+          type:
+            - array
+            - 'null'
+        ok:
+          type: boolean
+      required:
+        - checks
+        - ok
+      type: object
     InAppFeedBody:
       additionalProperties: false
       properties:
@@ -376,6 +478,17 @@ components:
           format: date-time
           type: string
       type: object
+    InstanceHealthResponse:
+      additionalProperties: false
+      properties:
+        doctor:
+          $ref: '#/components/schemas/DoctorReport'
+        status:
+          $ref: '#/components/schemas/StatusReport'
+      required:
+        - status
+        - doctor
+      type: object
     ListBroadcastsBody:
       additionalProperties: false
       properties:
@@ -393,6 +506,42 @@ components:
         - data
         - next_cursor
       type: object
+    ListProjectAPIKeysOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProjectAPIKeyResponse'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
+    ListProjectsOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProjectResponse'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
+    ListProvidersOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProviderResponse'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
     ListSubscribersBody:
       additionalProperties: false
       properties:
@@ -409,6 +558,38 @@ components:
       required:
         - data
         - next_cursor
+      type: object
+    ListTemplatesOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/TemplateResponse'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
+    ListTopicsOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/TopicResponse'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
+    LoginInputBody:
+      additionalProperties: false
+      properties:
+        api_key:
+          type: string
+      required:
+        - api_key
       type: object
     NotificationDetailResponse:
       additionalProperties: false
@@ -643,6 +824,194 @@ components:
         - detail
         - code
       type: object
+    ProjectAPIKeyResponse:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        id:
+          type: string
+        key_prefix:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        name:
+          type: string
+        revoked_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+      required:
+        - id
+        - name
+        - key_prefix
+        - created_at
+        - expires_at
+        - revoked_at
+        - last_used_at
+      type: object
+    ProjectResponse:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - slug
+        - name
+        - created_at
+        - updated_at
+      type: object
+    ProviderResponse:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        config: {}
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        is_active:
+          type: boolean
+        name:
+          type: string
+        priority:
+          format: int32
+          type: integer
+        project_id:
+          type: string
+        secret_env_refs:
+          additionalProperties:
+            type: string
+          type: object
+        secret_status:
+          additionalProperties:
+            type: string
+          type: object
+        type:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - project_id
+        - type
+        - name
+        - channel
+        - priority
+        - is_active
+        - config
+        - secret_env_refs
+        - secret_status
+        - created_at
+        - updated_at
+      type: object
+    ProviderTestSendResponse:
+      additionalProperties: false
+      properties:
+        error_code:
+          type: string
+        error_message:
+          type: string
+        external_id:
+          type: string
+        status:
+          type: string
+      required:
+        - status
+        - external_id
+        - error_code
+        - error_message
+      type: object
+    ProviderTypeCatalogEntry:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        config_schema: {}
+        required_secrets:
+          items:
+            type: string
+          type:
+            - array
+            - 'null'
+        type:
+          type: string
+      required:
+        - type
+        - channel
+        - required_secrets
+      type: object
+    ProviderTypesResponse:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProviderTypeCatalogEntry'
+          type:
+            - array
+            - 'null'
+      required:
+        - data
+      type: object
+    ProviderWriteBody:
+      additionalProperties: false
+      properties:
+        config: {}
+        is_active:
+          type: boolean
+        name:
+          type: string
+        priority:
+          format: int32
+          type: integer
+        secret_env_refs:
+          additionalProperties:
+            type: string
+          type: object
+        type:
+          type: string
+      type: object
+    PutTemplateInputBody:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        content:
+          additionalProperties: {}
+          type: object
+        description:
+          type: string
+        variables:
+          additionalProperties: {}
+          type: object
+      required:
+        - channel
+        - content
+      type: object
     RefreshSessionBody:
       additionalProperties: false
       properties:
@@ -724,6 +1093,30 @@ components:
           additionalProperties: {}
           type: object
       type: object
+    SessionResponse:
+      additionalProperties: false
+      properties:
+        csrf_token:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+        prefix:
+          type: string
+        scope:
+          enum:
+            - read
+            - full
+          type: string
+      required:
+        - name
+        - prefix
+        - scope
+        - expires_at
+        - csrf_token
+      type: object
     SessionResponseBody:
       additionalProperties: false
       properties:
@@ -747,6 +1140,98 @@ components:
         - expires_in
         - subscriber_id
         - external_id
+      type: object
+    StatusAPIKeysReport:
+      additionalProperties: false
+      properties:
+        live:
+          format: int32
+          type: integer
+        revoked:
+          format: int32
+          type: integer
+      required:
+        - live
+        - revoked
+      type: object
+    StatusDatabaseReport:
+      additionalProperties: false
+      properties:
+        latency_ms:
+          format: int64
+          type: integer
+        reachable:
+          type: boolean
+      required:
+        - reachable
+        - latency_ms
+      type: object
+    StatusMigrationsReport:
+      additionalProperties: false
+      properties:
+        applied:
+          format: int64
+          type: integer
+        latest:
+          format: int64
+          type: integer
+        up_to_date:
+          type: boolean
+      required:
+        - applied
+        - latest
+        - up_to_date
+      type: object
+    StatusNotificationsReport:
+      additionalProperties: false
+      properties:
+        pending:
+          format: int32
+          type: integer
+        processing:
+          format: int32
+          type: integer
+        scheduled:
+          format: int32
+          type: integer
+      required:
+        - scheduled
+        - pending
+        - processing
+      type: object
+    StatusReport:
+      additionalProperties: false
+      properties:
+        api_keys:
+          $ref: '#/components/schemas/StatusAPIKeysReport'
+        database:
+          $ref: '#/components/schemas/StatusDatabaseReport'
+        deliveries_failed:
+          format: int32
+          type: integer
+        migrations:
+          $ref: '#/components/schemas/StatusMigrationsReport'
+        notifications:
+          $ref: '#/components/schemas/StatusNotificationsReport'
+        project:
+          type:
+            - string
+            - 'null'
+        projects:
+          format: int32
+          type: integer
+        subscribers:
+          format: int32
+          type: integer
+      required:
+        - database
+        - migrations
+        - project
+        - projects
+        - api_keys
+        - subscribers
+        - notifications
+        - deliveries_failed
       type: object
     SubscribeTopicBody:
       additionalProperties: false
@@ -940,6 +1425,65 @@ components:
         timezone:
           type: string
       type: object
+    TemplateResponse:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        content:
+          additionalProperties: {}
+          type: object
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        id:
+          type: string
+        name:
+          type: string
+        project_id:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        variables:
+          additionalProperties: {}
+          type: object
+        version:
+          format: int32
+          type: integer
+      required:
+        - id
+        - project_id
+        - name
+        - channel
+        - description
+        - content
+        - variables
+        - version
+        - created_at
+        - updated_at
+      type: object
+    TestSendInputBody:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        data:
+          additionalProperties:
+            type: string
+          type: object
+        title:
+          type: string
+        to:
+          type: string
+      required:
+        - to
+        - body
+      type: object
     TopicActionBody:
       additionalProperties: false
       properties:
@@ -951,6 +1495,36 @@ components:
           type: string
       required:
         - detail
+      type: object
+    TopicResponse:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        id:
+          type: string
+        name:
+          type: string
+        project_id:
+          type: string
+        slug:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - project_id
+        - slug
+        - name
+        - description
+        - created_at
+        - updated_at
       type: object
     TopicsSendResponse:
       additionalProperties: false
@@ -991,11 +1565,638 @@ components:
       required:
         - count
       type: object
+    UpdateProjectInputBody:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+      required:
+        - name
+      type: object
+    UpdateTopicInputBody:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+      type: object
+    WhoamiResponse:
+      additionalProperties: false
+      properties:
+        csrf_token:
+          type: string
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        name:
+          type: string
+        prefix:
+          type: string
+        scope:
+          enum:
+            - read
+            - full
+          type: string
+      required:
+        - name
+        - prefix
+        - scope
+        - expires_at
+      type: object
 info:
   title: noti
   version: 1.0.0
 openapi: 3.1.0
 paths:
+  /api/v1/admin/instance/health:
+    get:
+      operationId: getAdminInstanceHealth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceHealthResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get instance status and doctor report
+  /api/v1/admin/projects:
+    get:
+      operationId: listAdminProjects
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListProjectsOutputBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List projects
+    post:
+      operationId: createAdminProject
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Create a project
+  /api/v1/admin/projects/{slug}:
+    get:
+      operationId: getAdminProject
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get a project
+    patch:
+      operationId: updateAdminProject
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Update a project display name
+  /api/v1/admin/projects/{slug}/api-keys:
+    get:
+      operationId: listAdminProjectAPIKeys
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListProjectAPIKeysOutputBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List project API keys
+    post:
+      operationId: createAdminProjectAPIKey
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectAPIKeyInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateProjectAPIKeyResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Create a project API key
+  /api/v1/admin/projects/{slug}/api-keys/{prefix}:
+    delete:
+      operationId: deleteAdminProjectAPIKey
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: prefix
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Revoke a project API key by prefix
+  /api/v1/admin/projects/{slug}/providers:
+    get:
+      operationId: listAdminProviders
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListProvidersOutputBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List providers in a project
+    post:
+      operationId: createAdminProvider
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderWriteBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Create a provider in a project
+  /api/v1/admin/projects/{slug}/providers/{type}/{name}:
+    delete:
+      operationId: deleteAdminProvider
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: type
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Delete a provider from a project
+    put:
+      operationId: updateAdminProvider
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: type
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderWriteBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Update a provider in a project
+  /api/v1/admin/projects/{slug}/providers/{type}/{name}/test-send:
+    post:
+      operationId: testSendAdminProvider
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: type
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestSendInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderTestSendResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Send a test message through a provider
+  /api/v1/admin/projects/{slug}/templates:
+    get:
+      operationId: listAdminTemplates
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTemplatesOutputBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List templates in a project
+  /api/v1/admin/projects/{slug}/templates/{name}:
+    get:
+      operationId: getAdminTemplate
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get a template in a project
+    put:
+      operationId: putAdminTemplate
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutTemplateInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Create or update a template in a project
+  /api/v1/admin/projects/{slug}/topics:
+    get:
+      operationId: listAdminTopics
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTopicsOutputBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List topics in a project
+    post:
+      operationId: createAdminTopic
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTopicInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Create a topic in a project
+  /api/v1/admin/projects/{slug}/topics/{topic}:
+    patch:
+      operationId: updateAdminTopic
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: topic
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTopicInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Update a topic in a project
+  /api/v1/admin/provider-types:
+    get:
+      operationId: listAdminProviderTypes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderTypesResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List provider types with their config schemas
+  /api/v1/admin/session/login:
+    post:
+      operationId: adminLogin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInputBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Log in to the control plane with an admin key
+  /api/v1/admin/session/logout:
+    post:
+      operationId: adminLogout
+      responses:
+        '204':
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Log out of the control plane
+  /api/v1/admin/session/whoami:
+    get:
+      operationId: adminWhoami
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoamiResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Return the current admin identity
   /api/v1/broadcasts:
     get:
       operationId: listBroadcasts

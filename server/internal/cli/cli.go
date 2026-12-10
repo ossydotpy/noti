@@ -46,6 +46,7 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(NewProviderCmd())
 	root.AddCommand(NewTemplateCmd())
 	root.AddCommand(NewTopicCmd())
+	root.AddCommand(NewAdminCmd())
 	root.AddCommand(NewStatusCmd())
 	root.AddCommand(NewDoctorCmd())
 	return root
@@ -115,6 +116,7 @@ func runServe(ctx context.Context) error {
 			RiverClient: riverClient,
 			Registry:    registry,
 			SATSecret:   cfg.SATSecret,
+			IsDev:       cfg.IsDev(),
 			RateLimits: httpapi.RateLimits{
 				MintPerMin:    cfg.RateMintPerMin,
 				RefreshPerMin: cfg.RateRefreshPerMin,

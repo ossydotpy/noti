@@ -51,6 +51,10 @@ func (p *ExpoProvider) ConfigSchema() *jsonschema.Schema {
 	return expoConfigSchema
 }
 
+func (p *ExpoProvider) SchemaDocument() []byte {
+	return expoConfigSchemaDocument
+}
+
 type expoConfig struct {
 	Endpoint string `json:"endpoint"`
 	UseFCMV1 *bool  `json:"use_fcm_v1"`

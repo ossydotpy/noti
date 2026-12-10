@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/ossydotpy/noti/server/internal/apikey"
 	"github.com/ossydotpy/noti/server/internal/config"
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -71,13 +71,6 @@ func resourceTextPtr(value pgtype.Text) *string {
 	return &result
 }
 
-func resourceTextValue(value pgtype.Text) string {
-	if !value.Valid {
-		return ""
-	}
-	return value.String
-}
-
 func writeResourceTable(out io.Writer, header []string, rows [][]string) error {
 	writer := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	if _, err := fmt.Fprintln(writer, strings.Join(header, "\t")); err != nil {
@@ -96,29 +89,11 @@ func writeResourceJSON(out io.Writer, value any) error {
 }
 
 func slugifyTopicName(name string) (string, error) {
-	slug := slugify(name)
+	slug := controlplane.Slugify(name)
 	if slug == "" {
 		return "", fmt.Errorf("cannot derive slug from name %q", name)
 	}
 	return slug, nil
-}
-
-func sortedResourceProviderTypes() []string {
-	return sortedKeys(requiredSecretsByType)
-}
-
-func canonicalResourceJSON(raw []byte) (string, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return "", err
-	}
-	encoded, err := json.Marshal(value)
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
 }
 
 func parseResourceSecretRefs(raw []byte) (map[string]string, error) {
@@ -145,19 +120,6 @@ func formatResourceSecretRefs(refs map[string]string) string {
 		parts = append(parts, key+"="+refs[key])
 	}
 	return strings.Join(parts, ",")
-}
-
-func latestResourceTemplates(rows []store.Template) []store.Template {
-	latest := []store.Template{}
-	seen := map[string]bool{}
-	for _, row := range rows {
-		if seen[row.Name] {
-			continue
-		}
-		seen[row.Name] = true
-		latest = append(latest, row)
-	}
-	return latest
 }
 
 type projectJSONRow struct {
@@ -248,7 +210,7 @@ func newProjectListCmd() *cobra.Command {
 }
 
 func runProjectCreate(cmd *cobra.Command, slug string, name string) error {
-	if !projectSlugPattern.MatchString(slug) {
+	if !controlplane.ProjectSlugPattern.MatchString(slug) {
 		return fmt.Errorf("invalid project slug %q", slug)
 	}
 	if name == "" {
@@ -564,57 +526,22 @@ func newProviderTestCmd() *cobra.Command {
 
 func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string, name string, priority int32, configJSON string, secrets []string) error {
 	registry := providers.Bundled()
-	implementation, knownType := registry.Get(providerType)
-	acceptedSecrets, knownSecrets := requiredSecretsByType[providerType]
-	if !knownType || !knownSecrets {
-		return fmt.Errorf("unknown provider type %q (valid types: %s)", providerType, strings.Join(sortedResourceProviderTypes(), ", "))
-	}
 	if name == "" {
 		return fmt.Errorf("--name is required for provider type %q in project %q", providerType, projectSlug)
 	}
-	var configObject map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(configJSON), &configObject); err != nil || configObject == nil {
-		return fmt.Errorf("invalid --config for provider type %q: must be a JSON object", providerType)
-	}
-	if err := registry.ValidateConfig(providerType, json.RawMessage(configJSON)); err != nil {
-		return err
-	}
-	accepted := append([]string{}, acceptedSecrets...)
-	sort.Strings(accepted)
 	secretRefs := map[string]string{}
 	for _, secret := range secrets {
 		index := strings.Index(secret, "=")
 		if index < 0 {
 			return fmt.Errorf("invalid --secret %q: expected LOGICAL=ENVVAR", secret)
 		}
-		logicalName := secret[:index]
-		envVarName := secret[index+1:]
-		found := false
-		for _, acceptedName := range accepted {
-			if logicalName == acceptedName {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("--secret key %q is not accepted for provider type %q (accepted: %s)", logicalName, providerType, strings.Join(accepted, ", "))
-		}
-		if !envRefPattern.MatchString(envVarName) {
-			return fmt.Errorf("invalid secret env var name %q in --secret %q", envVarName, secret)
-		}
-		if os.Getenv(envVarName) == "" {
-			return fmt.Errorf("secret env var %q for %q is not set or empty", envVarName, logicalName)
-		}
-		secretRefs[logicalName] = envVarName
+		secretRefs[secret[:index]] = secret[index+1:]
 	}
-	missing := []string{}
-	for _, requiredName := range accepted {
-		if _, present := secretRefs[requiredName]; !present {
-			missing = append(missing, requiredName)
-		}
+	validation := controlplane.ValidateProviderWrite(registry, providerType, json.RawMessage(configJSON), secretRefs)
+	if !validation.Fields.Empty() {
+		return errors.New(strings.Join(validation.Fields.Messages(), "; "))
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("missing required secret(s) for provider type %q: %s", providerType, strings.Join(missing, ", "))
-	}
+	implementation, _ := registry.Get(providerType)
 	queries, closePool, err := openResourceStore(cmd.Context())
 	if err != nil {
 		return err
@@ -629,10 +556,6 @@ func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string,
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("check provider %s/%s in project %q: %w", providerType, name, projectSlug, err)
 	}
-	secretRefsJSON, err := json.Marshal(secretRefs)
-	if err != nil {
-		return fmt.Errorf("encode secret refs for provider %s/%s: %w", providerType, name, err)
-	}
 	if _, err := queries.CreateProvider(cmd.Context(), store.CreateProviderParams{
 		ProjectID:     project.ID,
 		ProviderType:  providerType,
@@ -640,8 +563,8 @@ func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string,
 		Channel:       implementation.Channel(),
 		Priority:      priority,
 		IsActive:      true,
-		Config:        []byte(configJSON),
-		SecretEnvRefs: secretRefsJSON,
+		Config:        validation.ConfigJSON,
+		SecretEnvRefs: validation.SecretRefsJSON,
 	}); err != nil {
 		return fmt.Errorf("create provider %s/%s in project %q: %w", providerType, name, projectSlug, err)
 	}
@@ -789,56 +712,6 @@ type templatePushFile struct {
 	Variables   map[string]any `yaml:"variables"`
 }
 
-func templateDescriptionText(description *string) pgtype.Text {
-	if description == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *description, Valid: true}
-}
-
-func validateTemplatePushFile(path string, parsed templatePushFile) error {
-	if parsed.Name == "" {
-		return fmt.Errorf("template file %q: name is required", path)
-	}
-	if parsed.Channel != "push" && parsed.Channel != "sms" && parsed.Channel != "*" {
-		return fmt.Errorf("template %q: invalid channel %q: must be one of push, sms, *", parsed.Name, parsed.Channel)
-	}
-	if parsed.Content == nil {
-		return fmt.Errorf("template %q: content is required", parsed.Name)
-	}
-	allowedKeys := map[string]bool{"title": true, "body": true, "data_payload": true, "image_url": true}
-	unsupported := []string{}
-	for key := range parsed.Content {
-		if !allowedKeys[key] {
-			unsupported = append(unsupported, key)
-		}
-	}
-	sort.Strings(unsupported)
-	if len(unsupported) > 0 {
-		return fmt.Errorf("template %q: unsupported content key(s): %s", parsed.Name, strings.Join(unsupported, ", "))
-	}
-	bodyValue, bodyPresent := parsed.Content["body"]
-	if !bodyPresent {
-		return fmt.Errorf("template %q: content.body is required", parsed.Name)
-	}
-	if _, isString := bodyValue.(string); !isString {
-		return fmt.Errorf("template %q: content.body must be a string", parsed.Name)
-	}
-	for _, key := range []string{"title", "image_url"} {
-		if value, present := parsed.Content[key]; present {
-			if _, isString := value.(string); !isString {
-				return fmt.Errorf("template %q: content.%s must be a string", parsed.Name, key)
-			}
-		}
-	}
-	if value, present := parsed.Content["data_payload"]; present {
-		if _, isMap := value.(map[string]any); !isMap {
-			return fmt.Errorf("template %q: content.data_payload must be a map", parsed.Name)
-		}
-	}
-	return nil
-}
-
 func runTemplatePush(cmd *cobra.Command, projectSlug string, filePath string) error {
 	rawFile, err := os.ReadFile(filePath)
 	if err != nil {
@@ -848,21 +721,10 @@ func runTemplatePush(cmd *cobra.Command, projectSlug string, filePath string) er
 	if err := yaml.Unmarshal(rawFile, &parsed); err != nil {
 		return fmt.Errorf("parse template file %q: %w", filePath, err)
 	}
-	if err := validateTemplatePushFile(filePath, parsed); err != nil {
-		return err
+	fields := controlplane.ValidateTemplate(parsed.Name, parsed.Channel, parsed.Content)
+	if !fields.Empty() {
+		return fmt.Errorf("template file %q: %s", filePath, strings.Join(fields.Messages(), "; "))
 	}
-	if parsed.Variables == nil {
-		parsed.Variables = map[string]any{}
-	}
-	contentJSON, err := json.Marshal(parsed.Content)
-	if err != nil {
-		return fmt.Errorf("encode template %q content: %w", parsed.Name, err)
-	}
-	variablesJSON, err := json.Marshal(parsed.Variables)
-	if err != nil {
-		return fmt.Errorf("encode template %q variables: %w", parsed.Name, err)
-	}
-	description := templateDescriptionText(parsed.Description)
 	queries, closePool, err := openResourceStore(cmd.Context())
 	if err != nil {
 		return err
@@ -872,80 +734,20 @@ func runTemplatePush(cmd *cobra.Command, projectSlug string, filePath string) er
 	if err != nil {
 		return err
 	}
-	existingRows, err := queries.ListTemplatesByProject(cmd.Context(), project.ID)
+	templateRow, action, err := controlplane.UpsertTemplate(cmd.Context(), queries, project.ID, parsed.Name, parsed.Channel, parsed.Description, parsed.Content, parsed.Variables)
 	if err != nil {
-		return fmt.Errorf("list templates in project %q: %w", projectSlug, err)
+		return fmt.Errorf("push template %q in project %q: %w", parsed.Name, projectSlug, err)
 	}
-	var latest *store.Template
-	for index := range existingRows {
-		if existingRows[index].Name == parsed.Name {
-			latest = &existingRows[index]
-			break
-		}
+	switch action {
+	case controlplane.TemplateCreated:
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "created template %s v%d\n", parsed.Name, templateRow.Version)
+	case controlplane.TemplateUpdated:
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated template %s v%d\n", parsed.Name, templateRow.Version)
+	case controlplane.TemplateDescriptionOnly:
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated template %s v%d (description only)\n", parsed.Name, templateRow.Version)
+	default:
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "template %s v%d unchanged\n", parsed.Name, templateRow.Version)
 	}
-	if latest == nil {
-		created, err := queries.CreateTemplate(cmd.Context(), store.CreateTemplateParams{
-			ProjectID:   project.ID,
-			Name:        parsed.Name,
-			Channel:     parsed.Channel,
-			Description: description,
-			Content:     contentJSON,
-			Variables:   variablesJSON,
-		})
-		if err != nil {
-			return fmt.Errorf("create template %q in project %q: %w", parsed.Name, projectSlug, err)
-		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "created template %s v%d\n", parsed.Name, created.Version)
-		return err
-	}
-	existingContent, err := canonicalResourceJSON(latest.Content)
-	if err != nil {
-		return fmt.Errorf("parse stored content for template %q: %w", parsed.Name, err)
-	}
-	newContent, err := canonicalResourceJSON(contentJSON)
-	if err != nil {
-		return fmt.Errorf("encode template %q content: %w", parsed.Name, err)
-	}
-	existingVariables, err := canonicalResourceJSON(latest.Variables)
-	if err != nil {
-		return fmt.Errorf("parse stored variables for template %q: %w", parsed.Name, err)
-	}
-	newVariables, err := canonicalResourceJSON(variablesJSON)
-	if err != nil {
-		return fmt.Errorf("encode template %q variables: %w", parsed.Name, err)
-	}
-	if latest.Channel != parsed.Channel || existingContent != newContent || existingVariables != newVariables {
-		updated, err := queries.UpdateTemplateVersioned(cmd.Context(), store.UpdateTemplateVersionedParams{
-			Channel:     parsed.Channel,
-			Description: description,
-			Content:     contentJSON,
-			Variables:   variablesJSON,
-			ID:          latest.ID,
-			ProjectID:   project.ID,
-		})
-		if err != nil {
-			return fmt.Errorf("update template %q in project %q: %w", parsed.Name, projectSlug, err)
-		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated template %s v%d\n", parsed.Name, updated.Version)
-		return err
-	}
-	newDescription := ""
-	if parsed.Description != nil {
-		newDescription = *parsed.Description
-	}
-	if resourceTextValue(latest.Description) != newDescription {
-		updated, err := queries.UpdateTemplateDescription(cmd.Context(), store.UpdateTemplateDescriptionParams{
-			ID:          latest.ID,
-			ProjectID:   project.ID,
-			Description: description,
-		})
-		if err != nil {
-			return fmt.Errorf("update description for template %q in project %q: %w", parsed.Name, projectSlug, err)
-		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated template %s v%d (description only)\n", parsed.Name, updated.Version)
-		return err
-	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "template %s v%d unchanged\n", parsed.Name, latest.Version)
 	return err
 }
 
@@ -963,7 +765,7 @@ func runTemplateList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 	if err != nil {
 		return fmt.Errorf("list templates in project %q: %w", projectSlug, err)
 	}
-	latest := latestResourceTemplates(templateRows)
+	latest := controlplane.LatestTemplates(templateRows)
 	if asJSON {
 		rows := []templateJSONRow{}
 		for _, templateRow := range latest {
@@ -1044,7 +846,7 @@ func runTopicCreate(cmd *cobra.Command, projectSlug string, name string, slug st
 	}
 	topicSlug := slug
 	if topicSlug != "" {
-		if !topicSlugPattern.MatchString(topicSlug) {
+		if !controlplane.TopicSlugPattern.MatchString(topicSlug) {
 			return fmt.Errorf("invalid topic slug %q", topicSlug)
 		}
 	} else {

@@ -50,6 +50,10 @@ func (p *HubtelProvider) ConfigSchema() *jsonschema.Schema {
 	return hubtelConfigSchema
 }
 
+func (p *HubtelProvider) SchemaDocument() []byte {
+	return hubtelConfigSchemaDocument
+}
+
 func (p *HubtelProvider) httpClient() *http.Client {
 	if p.HTTPClient != nil {
 		return p.HTTPClient

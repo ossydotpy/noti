@@ -125,7 +125,7 @@
 // refresh_for_inactive_subscriber_returns_401_and_does_not_rotate
 // sat_jti_present_and_same_second_mints_differ
 // serve fails fast when NOTI_DATABASE_URL is unset
-// serve fails fast outside dev when NOTI_SAT_SECRET is unset
+// serve fails fast in dev when NOTI_SAT_SECRET is unset
 // migrate does not require NOTI_SAT_SECRET outside dev
 
 package integration_test
@@ -2867,11 +2867,12 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("serve fails fast outside dev when NOTI_SAT_SECRET is unset", func(t *testing.T) {
+	t.Run("serve fails fast in dev when NOTI_SAT_SECRET is unset", func(t *testing.T) {
 		binary := buildBinary(t)
 		stderr := runBinaryExpectFailure(t, binary, []string{"serve"}, []string{
 			"PATH=" + os.Getenv("PATH"),
 			"HOME=" + os.Getenv("HOME"),
+			"NOTI_ENV=dev",
 			"NOTI_DATABASE_URL=postgres://noti:noti@127.0.0.1:1/noti?sslmode=disable",
 		})
 		if !strings.Contains(stderr, "NOTI_SAT_SECRET") {

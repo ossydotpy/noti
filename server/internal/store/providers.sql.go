@@ -65,6 +65,25 @@ func (q *Queries) CreateProvider(ctx context.Context, arg CreateProviderParams) 
 	return i, err
 }
 
+const deleteProvider = `-- name: DeleteProvider :execrows
+DELETE FROM providers
+WHERE project_id = $1 AND provider_type = $2 AND name = $3
+`
+
+type DeleteProviderParams struct {
+	ProjectID    pgtype.UUID
+	ProviderType string
+	Name         string
+}
+
+func (q *Queries) DeleteProvider(ctx context.Context, arg DeleteProviderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProvider, arg.ProjectID, arg.ProviderType, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getProviderByID = `-- name: GetProviderByID :one
 SELECT id, project_id, provider_type, name, channel, priority, is_active, config, secret_env_refs, created_at, updated_at FROM providers
 WHERE id = $1 AND project_id = $2

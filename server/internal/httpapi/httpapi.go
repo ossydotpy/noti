@@ -19,7 +19,9 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/ossydotpy/noti/server/internal/adminui"
 	"github.com/ossydotpy/noti/server/internal/apikey"
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/inapp"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/providers"
@@ -40,6 +42,7 @@ type RouterDeps struct {
 	RiverClient *river.Client[pgx.Tx]
 	Registry    *providers.Registry
 	SATSecret   string
+	IsDev       bool
 	RateLimits  RateLimits
 }
 
@@ -283,7 +286,7 @@ func apiKeyMiddleware(queries *store.Queries, touch *apiKeyTouchTracker) func(ht
 
 func bearerToken(header string) (string, bool) {
 	token, ok := parseBearerToken(header)
-	if !ok || !strings.HasPrefix(token, apikey.Prefix) {
+	if !ok || !strings.HasPrefix(token, apikey.LivePrefix) {
 		return "", false
 	}
 	return token, true
@@ -302,6 +305,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 	router.MethodNotAllowed(problemMethodNotAllowed)
 	router.Use(requestMetadataMiddleware)
 	router.Use(pathRateLimitMiddleware(limiter.Refresh.Allow, http.MethodPost, "/api/v1/in-app/sessions/refresh"))
+	loginBucket := ratelimit.NewBucket(10)
+	router.Use(pathRateLimitMiddleware(loginBucket.Allow, http.MethodPost, "/api/v1/admin/session/login"))
 
 	router.Group(func(r chi.Router) {
 		r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -339,6 +344,20 @@ func NewRouter(deps RouterDeps) http.Handler {
 		satGroup = r
 	})
 
+	sessionService := controlplane.NewSessionService(deps.SATSecret)
+	adminTouch := newAPIKeyTouchTracker()
+	var adminGroup chi.Router
+	router.Group(func(r chi.Router) {
+		r.Use(adminAuthMiddleware(queries, sessionService, adminTouch))
+		r.Use(adminCSRFMiddleware)
+		r.Use(adminScopeMiddleware)
+		adminGroup = r
+	})
+
+	uiHandler := adminui.Handler()
+	router.Get("/admin", uiHandler.ServeHTTP)
+	router.Get("/admin/*", uiHandler.ServeHTTP)
+
 	baseConfig := huma.DefaultConfig("noti", "1.0.0")
 	baseConfig.CreateHooks = nil
 	baseConfig.Transformers = nil
@@ -350,10 +369,17 @@ func NewRouter(deps RouterDeps) http.Handler {
 	satConfig.OpenAPIPath = ""
 	satConfig.DocsPath = ""
 	satConfig.SchemasPath = ""
+	adminConfig := baseConfig
+	adminConfig.OpenAPIPath = ""
+	adminConfig.DocsPath = ""
+	adminConfig.SchemasPath = ""
 	publicConfig := baseConfig
 	publicAPI := humachi.New(router, publicConfig)
 	api := humachi.New(protected, protectedConfig)
 	satAPI := humachi.New(satGroup, satConfig)
+	adminAPI := humachi.New(adminGroup, adminConfig)
+	registerAdminSessionHandlers(publicAPI, adminAPI, deps, sessionService)
+	registerAdminResourceHandlers(adminAPI, deps)
 	registerSubscriberHandlers(api, deps)
 	registerDeviceHandlers(api, deps)
 	registerNotificationHandlers(api, deps)

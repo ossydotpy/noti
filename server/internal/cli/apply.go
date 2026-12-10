@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -18,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/ossydotpy/noti/server/internal/config"
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -74,17 +74,7 @@ func (c *applyCounts) add(action string) {
 	}
 }
 
-var projectSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-var topicSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-var envRefPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
-var requiredSecretsByType = map[string][]string{
-	"expo":    {"access_token"},
-	"fcm":     {"private_key"},
-	"apns":    {"auth_key"},
-	"arkesel": {"api_key"},
-	"hubtel":  {"client_id", "client_secret"},
-}
+var requiredSecretsByType = controlplane.RequiredSecretsByType
 
 func NewApplyCmd() *cobra.Command {
 	var filePath string
@@ -180,7 +170,7 @@ func validateApplyFile(file applyFile, registry *providers.Registry) ([]desiredP
 		if project.Slug == "" {
 			validationErrors = append(validationErrors, fmt.Sprintf("%s: slug is required", projectPath))
 		} else {
-			if !projectSlugPattern.MatchString(project.Slug) {
+			if !controlplane.ProjectSlugPattern.MatchString(project.Slug) {
 				validationErrors = append(validationErrors, fmt.Sprintf("%s: invalid slug %q: must match ^[a-z0-9][a-z0-9-]*$", projectPath, project.Slug))
 			}
 			if seenProjectSlugs[project.Slug] {
@@ -279,7 +269,7 @@ func validateApplyProvider(projectPath string, index int, provider applyProvider
 			if !present {
 				continue
 			}
-			envName, validRef := parseSecretRef(rawRef)
+			envName, validRef := controlplane.ParseSecretRef(rawRef)
 			if !validRef {
 				validationErrors = append(validationErrors, fmt.Sprintf("%s: secret %s: malformed env var reference", providerPath, key))
 				continue
@@ -305,38 +295,6 @@ func validateApplyProvider(projectPath string, index int, provider applyProvider
 		SecretRefsJSON: secretRefsJSON,
 	}
 	return desired, validationErrors
-}
-
-func slugify(name string) string {
-	var builder strings.Builder
-	inSeparatorRun := false
-	for _, r := range strings.ToLower(name) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			builder.WriteRune(r)
-			inSeparatorRun = false
-		} else if !inSeparatorRun {
-			builder.WriteByte('-')
-			inSeparatorRun = true
-		}
-	}
-	return strings.Trim(builder.String(), "-")
-}
-
-func parseSecretRef(raw string) (string, bool) {
-	if strings.HasPrefix(raw, "${") {
-		if !strings.HasSuffix(raw, "}") {
-			return "", false
-		}
-		inner := raw[2 : len(raw)-1]
-		if !envRefPattern.MatchString(inner) {
-			return "", false
-		}
-		return inner, true
-	}
-	if !envRefPattern.MatchString(raw) {
-		return "", false
-	}
-	return raw, true
 }
 
 func sortedKeys[V any](values map[string]V) []string {
