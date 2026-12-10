@@ -17,8 +17,16 @@ import (
 )
 
 func (w *ExecuteDeliveryWorker) Work(ctx context.Context, job *river.Job[ExecuteDeliveryJobArgs]) error {
-	deliveryID, valid := parseUUIDArg(job.Args.DeliveryID)
-	projectID, projectValid := parseUUIDArg(job.Args.ProjectID)
+	err := w.execute(ctx, job.Args)
+	if err != nil {
+		w.deps.logger().ErrorContext(ctx, "execute delivery job failed", "job_kind", job.Kind, "delivery_id", job.Args.DeliveryID, "project_id", job.Args.ProjectID, "error", err)
+	}
+	return err
+}
+
+func (w *ExecuteDeliveryWorker) execute(ctx context.Context, args ExecuteDeliveryJobArgs) error {
+	deliveryID, valid := parseUUIDArg(args.DeliveryID)
+	projectID, projectValid := parseUUIDArg(args.ProjectID)
 	if !valid || !projectValid {
 		return nil
 	}
@@ -130,7 +138,11 @@ func (w *ExecuteDeliveryWorker) applySent(ctx context.Context, notification stor
 	if err := rollupNotification(ctx, queries, lockedNotification); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.deps.logger().InfoContext(ctx, "delivery sent", "delivery_id", delivery.ID.String(), "notification_id", notification.ID.String(), "project_id", delivery.ProjectID.String(), "channel", delivery.Channel)
+	return nil
 }
 
 func (w *ExecuteDeliveryWorker) applyRetryable(ctx context.Context, notification store.Notification, deliveryID pgtype.UUID, result providers.Result) error {
@@ -212,7 +224,11 @@ func (w *ExecuteDeliveryWorker) applyTerminal(ctx context.Context, notification 
 	if err := rollupNotification(ctx, queries, lockedNotification); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.deps.logger().WarnContext(ctx, "delivery failed", "delivery_id", delivery.ID.String(), "notification_id", notification.ID.String(), "project_id", delivery.ProjectID.String(), "channel", delivery.Channel, "error_code", errorCode)
+	return nil
 }
 
 func (w *ExecuteDeliveryWorker) lockNotificationAndDelivery(ctx context.Context, queries *store.Queries, notification store.Notification, deliveryID pgtype.UUID) (store.Notification, store.Delivery, bool, error) {
