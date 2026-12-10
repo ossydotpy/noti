@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,9 @@ let binaryPath = "";
 let baseUrl = "";
 let serverEnv = {};
 let apiKey = "";
+let adminKey = "";
+let adminCookie = "";
+let adminCsrf = "";
 let sent = null;
 let session = null;
 
@@ -166,6 +169,8 @@ async function teardown() {
       problems.push(`docker rm -f ${containerName} exited ${result.code}: ${result.stderr.trim()}`);
     }
   }
+  await rm(join(repoRoot, "server/internal/adminui/dist/index.html"), { force: true });
+  await rm(join(repoRoot, "server/internal/adminui/dist/assets"), { recursive: true, force: true });
   for (const dir of tempDirs) {
     try {
       await rm(dir, { recursive: true, force: true });
@@ -202,12 +207,14 @@ async function main() {
       await step("build-packages", async () => {
         execFileSync("pnpm", ["--filter", "noti-sdk", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
         execFileSync("pnpm", ["--filter", "noti-client", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
+        execFileSync("pnpm", ["--filter", "control-plane", "build"], { cwd: repoRoot, stdio: "pipe", encoding: "utf8", timeout: 300000 });
       }, true);
 
       await step("build-go", async () => {
         const tmpRoot = await mkdtemp(join(tmpdir(), "noti-e2e-"));
         tempDirs.push(tmpRoot);
         binaryPath = join(tmpRoot, "noti-e2e");
+        await cp(join(repoRoot, "packages/control-plane/dist"), join(repoRoot, "server/internal/adminui/dist"), { recursive: true });
         execFileSync("go", ["build", "-mod=vendor", "-o", binaryPath, "./cmd/noti"], { cwd: join(repoRoot, "server"), stdio: "pipe", encoding: "utf8", timeout: 600000 });
       }, true);
 
@@ -390,6 +397,68 @@ async function main() {
         assertEqual(reuseBody?.code, "invalid_token", "old refresh token reuse code");
         const feed2 = await client.inApp.feed.list();
         assert(feed2.data.length >= 1, `client feed after refresh length: expected at least 1, got ${feed2.data.length}`);
+      });
+
+      await step("admin-flow", async () => {
+        const created = await execOk(binaryPath, ["admin", "create", "--name", "e2e-admin", "--scope", "full"], { cwd: workdir, env: serverEnv, encoding: "utf8" });
+        const adminMatches = created.stdout.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("ns_admin_"));
+        assert(adminMatches.length === 1, `expected exactly one ns_admin_ line in admin create stdout, got ${adminMatches.length}: ${created.stdout.trim()}`);
+        adminKey = adminMatches[0];
+        const indexResponse = await fetch(`${baseUrl}/admin`);
+        assertEqual(indexResponse.status, 200, "GET /admin status");
+        const indexBody = await indexResponse.text();
+        assert(indexBody.includes("noti control plane"), `GET /admin body missing title: ${indexBody.slice(0, 200)}`);
+        const spaResponse = await fetch(`${baseUrl}/admin/projects/e2e`);
+        assertEqual(spaResponse.status, 200, "GET /admin/projects/e2e SPA fallback status");
+        const unmatched = await fetch(`${baseUrl}/api/v1/admin/nope`, { headers: { Authorization: `Bearer ${adminKey}` } });
+        assertEqual(unmatched.status, 404, "unmatched admin API status");
+        const keyOnAdmin = await fetch(`${baseUrl}/api/v1/admin/projects`, { headers: { Authorization: `Bearer ${apiKey}` } });
+        assertEqual(keyOnAdmin.status, 401, "project key on control plane status");
+        const adminOnRuntime = await fetch(`${baseUrl}/api/v1/subscribers`, { headers: { Authorization: `Bearer ${adminKey}` } });
+        assertEqual(adminOnRuntime.status, 401, "admin key on runtime API status");
+        const loginResponse = await fetch(`${baseUrl}/api/v1/admin/session/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api_key: adminKey }) });
+        assertEqual(loginResponse.status, 200, "admin login status");
+        const setCookie = loginResponse.headers.get("set-cookie") ?? "";
+        assert(setCookie.includes("noti_admin_session="), `admin login missing session cookie: ${setCookie}`);
+        assert(setCookie.includes("HttpOnly"), `admin login cookie missing HttpOnly: ${setCookie}`);
+        adminCookie = setCookie.split(";")[0];
+        const loginBody = await loginResponse.json();
+        assertEqual(loginBody.scope, "full", "admin login scope");
+        adminCsrf = loginBody.csrf_token;
+        assert(typeof adminCsrf === "string" && adminCsrf.length > 0, `admin login csrf_token empty: ${JSON.stringify(loginBody)}`);
+        const noCsrf = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/templates/welcome`, { method: "PUT", headers: { "Content-Type": "application/json", Cookie: adminCookie }, body: JSON.stringify({ channel: "*", content: { title: "Hi", body: "Hello {{user.name}}" } }) });
+        assertEqual(noCsrf.status, 403, "cookie template put without CSRF status");
+        const templateHeaders = { "Content-Type": "application/json", Cookie: adminCookie, "X-CSRF-Token": adminCsrf };
+        const templateBody = JSON.stringify({ channel: "*", description: "E2E welcome", content: { title: "Hi", body: "Hello {{user.name}}" }, variables: { user: { name: "E2E" } } });
+        const putResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/templates/welcome`, { method: "PUT", headers: templateHeaders, body: templateBody });
+        assertEqual(putResponse.status, 201, "admin template create status");
+        const putJson = await putResponse.json();
+        assertEqual(putJson.version, 1, "admin template create version");
+        const putAgain = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/templates/welcome`, { method: "PUT", headers: templateHeaders, body: templateBody });
+        assertEqual(putAgain.status, 200, "admin template identical put status");
+        const putAgainJson = await putAgain.json();
+        assertEqual(putAgainJson.version, 1, "admin template identical put version");
+        const sendResponse = await fetch(`${baseUrl}/api/v1/notifications/send`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ subscriber_external_id: "e2e-user", channels: ["in_app"], template_name: "welcome", template_variables: { user: { name: "E2E" } }, in_app: { category: "info" } }) });
+        assertEqual(sendResponse.status, 202, "send via control-plane template status");
+        const sentJson = await sendResponse.json();
+        let detail = null;
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
+          const detailResponse = await fetch(`${baseUrl}/api/v1/notifications/${sentJson.id}`, { headers: { Authorization: `Bearer ${apiKey}` } });
+          detail = await detailResponse.json();
+          if (detail.status === "completed") {
+            break;
+          }
+          await sleep(250);
+        }
+        assert(detail !== null, "admin-flow notification detail was never fetched");
+        assertEqual(detail.status, "completed", "admin-flow notification status");
+        assertEqual(detail.body, "Hello E2E", "admin-flow notification rendered body");
+        const healthResponse = await fetch(`${baseUrl}/api/v1/admin/instance/health`, { headers: { Authorization: `Bearer ${adminKey}` } });
+        assertEqual(healthResponse.status, 200, "admin instance health status");
+        const healthJson = await healthResponse.json();
+        assertEqual(healthJson.status.database.reachable, true, "admin instance health database reachable");
+        assertEqual(healthJson.doctor.ok, true, "admin instance health doctor ok");
       });
     } catch (error) {
       if (!error || !error.e2eFatal) {

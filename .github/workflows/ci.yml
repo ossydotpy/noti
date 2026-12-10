@@ -37,6 +37,20 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build control-plane UI into embed directory
+        run: |
+          pnpm --filter control-plane build
+          cp -R packages/control-plane/dist/* server/internal/adminui/dist/
+      - name: Build Docker image
+        run: docker build -t noti:ci ./server
       - name: Build and vet
         working-directory: server
         run: |
@@ -60,6 +74,22 @@ jobs:
           path: server/coverage.out
           retention-days: 7
 
+  go-bare:
+    runs-on: ubuntu-latest
+    env:
+      GOFLAGS: -mod=vendor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Build from a clean checkout without UI assets
+        working-directory: server
+        run: |
+          go build ./...
+          go test ./internal/adminui/...
+
   node:
     runs-on: ubuntu-latest
     steps:
@@ -78,6 +108,8 @@ jobs:
         run: pnpm --filter noti-sdk test
       - name: Client tests
         run: pnpm --filter noti-client test
+      - name: Control plane tests
+        run: pnpm --filter control-plane test
 
   python:
     runs-on: ubuntu-latest
