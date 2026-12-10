@@ -2,6 +2,11 @@ declare module "node:test" {
   export function test(name: string, fn: () => void | Promise<void>): void;
 }
 
+declare module "node:fs" {
+  export function readFileSync(path: string | URL, encoding: string): string;
+  export function existsSync(path: string | URL): boolean;
+}
+
 declare module "node:assert/strict" {
   interface AssertStrict {
     (value: unknown, message?: string): void;

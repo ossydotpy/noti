@@ -79,7 +79,6 @@ export function subscriberWire(overrides: Record<string, unknown> = {}): Record<
     locale: "en-GB",
     data: { tier: "gold" },
     is_active: true,
-    archived_at: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-02T00:00:00Z",
     ...overrides,

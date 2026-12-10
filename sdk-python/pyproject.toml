@@ -15,8 +15,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26.0",
     "pyright",
     "pytest",
+    "pyyaml>=6.0.4",
     "ruff",
 ]
 
