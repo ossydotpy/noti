@@ -15,7 +15,11 @@ import (
 )
 
 func (w *ProcessNotificationWorker) Work(ctx context.Context, job *river.Job[ProcessNotificationJobArgs]) error {
-	return w.process(ctx, job.Args)
+	err := w.process(ctx, job.Args)
+	if err != nil {
+		w.deps.logger().ErrorContext(ctx, "process notification job failed", "job_kind", job.Kind, "notification_id", job.Args.NotificationID, "project_id", job.Args.ProjectID, "error", err)
+	}
+	return err
 }
 
 func (w *ProcessNotificationWorker) process(ctx context.Context, args ProcessNotificationJobArgs) error {
@@ -70,7 +74,11 @@ func (w *ProcessNotificationWorker) process(ctx context.Context, args ProcessNot
 	if err := rollupNotification(ctx, queries, notification); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.deps.logger().InfoContext(ctx, "notification fan-out completed", "notification_id", notification.ID.String(), "project_id", notification.ProjectID.String(), "status", notification.Status)
+	return nil
 }
 
 func (w *ProcessNotificationWorker) txQueries(tx pgx.Tx) *store.Queries {

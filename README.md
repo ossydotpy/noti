@@ -47,7 +47,7 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
 
 Three layers, three homes:
 
-- **Server** — environment only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30). `noti doctor` validates the live configuration.
+- **Server** — environment only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30), `NOTI_LOG_LEVEL` (`debug|info|warn|error`, default `info`; JSON logs to stdout). `noti doctor` validates the live configuration.
 - **Projects and providers** — `noti.yaml`, reconciled with `noti apply` (below). This is deployment configuration: which projects exist and how each one sends.
 - **Templates, topics, and API keys** — project data in the database, managed with CLI commands (below), never in `noti.yaml`.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -83,10 +84,12 @@ func runServe(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	queries := store.New(pool)
 	registry := providers.Bundled()
-	workers := jobs.NewWorkers(jobs.WorkerDeps{Pool: pool, Queries: queries, Registry: registry, ArchiveDays: cfg.InAppArchiveDays})
+	workers := jobs.NewWorkers(jobs.WorkerDeps{Pool: pool, Queries: queries, Registry: registry, ArchiveDays: cfg.InAppArchiveDays, Logger: logger})
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger:  logger,
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers: workers,
 		PeriodicJobs: []*river.PeriodicJob{
@@ -115,6 +118,7 @@ func runServe(ctx context.Context) error {
 			RiverClient: riverClient,
 			Registry:    registry,
 			SATSecret:   cfg.SATSecret,
+			Logger:      logger,
 			RateLimits: httpapi.RateLimits{
 				MintPerMin:    cfg.RateMintPerMin,
 				RefreshPerMin: cfg.RateRefreshPerMin,
@@ -134,7 +138,7 @@ func runServe(ctx context.Context) error {
 	go func() {
 		serverErr <- server.ListenAndServe()
 	}()
-	fmt.Printf("listening on %s\n", cfg.HTTPAddr)
+	logger.Info("server listening", "addr", cfg.HTTPAddr)
 	select {
 	case err := <-serverErr:
 		stopRiverClient(riverClient)

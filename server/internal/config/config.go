@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 )
@@ -11,11 +12,30 @@ type Config struct {
 	HTTPAddr          string
 	SATSecret         string
 	Env               string
+	LogLevel          slog.Level
 	RateMintPerMin    int
 	RateRefreshPerMin int
 	RateFeedPerMin    int
 	RateSendPerMin    int
 	InAppArchiveDays  int
+}
+
+func logLevelFromEnv() (slog.Level, error) {
+	raw := os.Getenv("NOTI_LOG_LEVEL")
+	switch raw {
+	case "":
+		return slog.LevelInfo, nil
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return 0, fmt.Errorf("NOTI_LOG_LEVEL must be one of debug, info, warn, error")
+	}
 }
 
 func (c Config) IsDev() bool {
@@ -94,11 +114,16 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	logLevel, err := logLevelFromEnv()
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := Config{
 		DatabaseURL:       databaseURL,
 		HTTPAddr:          os.Getenv("NOTI_HTTP_ADDR"),
 		SATSecret:         os.Getenv("NOTI_SAT_SECRET"),
 		Env:               os.Getenv("NOTI_ENV"),
+		LogLevel:          logLevel,
 		RateMintPerMin:    rates.MintPerMin,
 		RateRefreshPerMin: rates.RefreshPerMin,
 		RateFeedPerMin:    rates.FeedPerMin,

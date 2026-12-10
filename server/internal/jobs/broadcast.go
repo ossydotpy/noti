@@ -20,7 +20,11 @@ const broadcastBatchSize = 500
 const stuckBroadcastAge = 5 * time.Minute
 
 func (w *BroadcastFanOutWorker) Work(ctx context.Context, job *river.Job[BroadcastFanOutJobArgs]) error {
-	return w.fanOut(ctx, job.Args)
+	err := w.fanOut(ctx, job.Args)
+	if err != nil {
+		w.deps.logger().ErrorContext(ctx, "broadcast fan-out job failed", "job_kind", job.Kind, "broadcast_id", job.Args.BroadcastID, "project_id", job.Args.ProjectID, "error", err)
+	}
+	return err
 }
 
 func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOutJobArgs) error {
@@ -67,11 +71,11 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 	}
 	recipients, err := listBroadcastRecipients(ctx, queries, broadcast, channels, audienceCutoff)
 	if err != nil {
-		return w.failBroadcast(ctx, queries, tx, broadcast, expectedCount, audienceCutoff, now)
+		return w.failBroadcast(ctx, queries, tx, broadcast, expectedCount, audienceCutoff, now, err)
 	}
 	input, err := broadcastNotificationInput(broadcast)
 	if err != nil {
-		return w.failBroadcast(ctx, queries, tx, broadcast, expectedCount, audienceCutoff, now)
+		return w.failBroadcast(ctx, queries, tx, broadcast, expectedCount, audienceCutoff, now, err)
 	}
 	var createdDelta int32
 	for _, recipient := range recipients {
@@ -115,10 +119,14 @@ func (w *BroadcastFanOutWorker) fanOut(ctx context.Context, args BroadcastFanOut
 			return fmt.Errorf("enqueue next broadcast fanout batch: %w", err)
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.deps.logger().InfoContext(ctx, "broadcast fan-out batch completed", "broadcast_id", broadcast.ID.String(), "project_id", broadcast.ProjectID.String(), "status", string(status), "recipients", len(recipients), "created", createdDelta, "expected", expectedCount)
+	return nil
 }
 
-func (w *BroadcastFanOutWorker) failBroadcast(ctx context.Context, queries *store.Queries, tx pgx.Tx, broadcast store.Broadcast, expectedCount int32, audienceCutoff pgtype.Timestamptz, now time.Time) error {
+func (w *BroadcastFanOutWorker) failBroadcast(ctx context.Context, queries *store.Queries, tx pgx.Tx, broadcast store.Broadcast, expectedCount int32, audienceCutoff pgtype.Timestamptz, now time.Time, cause error) error {
 	if _, err := queries.UpdateBroadcastProgress(ctx, store.UpdateBroadcastProgressParams{
 		Status:           string(lifecycle.BroadcastFailed),
 		ExpectedCount:    expectedCount,
@@ -132,7 +140,11 @@ func (w *BroadcastFanOutWorker) failBroadcast(ctx context.Context, queries *stor
 	}); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	w.deps.logger().WarnContext(ctx, "broadcast fan-out failed", "broadcast_id", broadcast.ID.String(), "project_id", broadcast.ProjectID.String(), "expected", expectedCount, "error", cause)
+	return nil
 }
 
 func (w *BroadcastFanOutWorker) txQueries(tx pgx.Tx) *store.Queries {
@@ -143,21 +155,33 @@ func (w *BroadcastFanOutWorker) txQueries(tx pgx.Tx) *store.Queries {
 }
 
 func (w *BroadcastReaperWorker) Work(ctx context.Context, job *river.Job[BroadcastReaperJobArgs]) error {
+	reaped, err := w.reap(ctx)
+	if err != nil {
+		w.deps.logger().ErrorContext(ctx, "broadcast reap job failed", "job_kind", job.Kind, "error", err)
+		return err
+	}
+	if reaped > 0 {
+		w.deps.logger().InfoContext(ctx, "stuck broadcasts reaped", "count", reaped)
+	}
+	return nil
+}
+
+func (w *BroadcastReaperWorker) reap(ctx context.Context) (int, error) {
 	if w.deps.Pool == nil {
-		return fmt.Errorf("database pool is not configured")
+		return 0, fmt.Errorf("database pool is not configured")
 	}
 	queries := w.plainQueries()
 	stuckBefore := pgtype.Timestamptz{Time: time.Now().UTC().Add(-stuckBroadcastAge), Valid: true}
 	candidates, err := queries.ListStuckBroadcasts(ctx, store.ListStuckBroadcastsParams{StuckBefore: stuckBefore, LimitCount: 100})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, candidate := range candidates {
 		if err := queries.MarkBroadcastFailed(ctx, store.MarkBroadcastFailedParams{ID: candidate.ID, ProjectID: candidate.ProjectID}); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(candidates), nil
 }
 
 func (w *BroadcastReaperWorker) plainQueries() *store.Queries {
