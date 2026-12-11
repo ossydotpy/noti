@@ -1,6 +1,6 @@
 # Stored template variables as send-time defaults
 
-Status: scope only, recorded 2026-12-11. This document commissions the change; no code is written against it yet.
+Status: implemented, pending review. Recorded 2026-12-11.
 
 ## Problem
 
@@ -21,7 +21,7 @@ A template's stored `variables` are defaults for rendering that template.
 2. Render `title`, `body` and `data_payload` from the merged map.
 3. Notifications and topic/broadcast sends share the behavior because both enter through `validateSendRequest`.
 4. Inline `content` sends have no template and are unchanged.
-5. The notification or broadcast row snapshots the merged map at request time, matching how content is already snapshotted. Later edits to the template do not change an already-queued send.
+5. A notification renders and snapshots its content at request time; a broadcast stores the merged map. Later edits to the template do not change an already-queued send.
 
 ### Merge rule
 
@@ -55,7 +55,7 @@ No wire fields change. Pin the semantics in the generated contract:
 
 Add Huma `doc:` tags on the corresponding Go fields, run `pnpm openapi:fetch`, and regenerate `packages/sdk-ts/src/schema.d.ts` and the control-plane types.
 
-Update the example-values copy in `packages/control-plane/src/pages/TemplatesPanel.tsx` from "a send uses the values your app supplies" to "a send uses these unless your app supplies its own".
+Rename the composer's sample values to defaults and make the send behavior explicit in `packages/control-plane/src/pages/TemplatesPanel.tsx`.
 
 ## Failure modes to prove (Go integration, real Postgres)
 
@@ -77,11 +77,24 @@ Update the example-values copy in `packages/control-plane/src/pages/TemplatesPan
 - SDK mapper changes (no wire shape changes).
 - Any UI redesign beyond the one copy sentence.
 
-## Open decision
+## Decisions
 
-- Deep merge (recommended) versus shallow merge. Shallow is simpler but loses sibling nested defaults; choose it only if nested template defaults are declared unsupported.
-- Opt-out. Recommended: no new flag; `{}` means no overrides and `null` clears an individual default. Revisit only with a concrete need.
+- Deep merge for objects. Arrays, scalars and `null` from the request replace the default. The renderer resolves nested paths, so a shallow merge would drop sibling defaults.
+- No opt-out flag. `{}` means no overrides; `null` clears an individual default. Revisit only with a concrete need.
 
-## Effort
+## Implementation
 
-One pure merge helper in `server/internal/controlplane`, one call site in `validateSendRequest`, four Huma `doc:` tags plus regenerated contract and SDK types, the UI copy sentence, and the nine integration cases above. No migration; existing rows become defaults as written.
+- `server/internal/controlplane/variables.go` provides `MergeTemplateVariables`, with unit coverage in `variables_test.go`.
+- `validateSendRequest` decodes the stored variables and merges request overrides; inline sends keep the request map.
+- Huma `doc:` tags on the four fields, with `packages/openapi.yaml`, `packages/sdk-ts/src/schema.d.ts` and `packages/control-plane/src/schema.d.ts` regenerated.
+- The composer now labels these values as defaults and says a send uses them unless the app supplies its own.
+- Integration coverage in `notifications_test.go`, `broadcasts_test.go` and `resources_test.go`.
+- No migration; existing rows become defaults as written.
+
+## Rollout
+
+Existing `variables` rows become send-time defaults the moment this ships. Templates authored with the old "example values" composer can contain preview-only strings (for example `Ada` or `1042`) that will now be sent when the caller omits those keys. Before deploying, list templates with non-empty `variables` and confirm each value is intended as a production default; no automated migration can distinguish the two.
+
+## Follow-up
+
+The saved-message composer derives default fields from the headline and message only. A placeholder that appears only in app data can now hold a send-time default, but the UI offers no field for it. Revisit with the control-plane sending composer, which reuses these helpers.

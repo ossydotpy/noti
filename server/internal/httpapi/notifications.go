@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/jobs"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"github.com/ossydotpy/noti/server/internal/problem"
@@ -37,7 +38,7 @@ type SendRequestBody struct {
 	Content              *SendContent    `json:"content,omitempty"`
 	TemplateID           *string         `json:"template_id,omitempty"`
 	TemplateName         *string         `json:"template_name,omitempty"`
-	TemplateVariables    map[string]any  `json:"template_variables,omitempty"`
+	TemplateVariables    map[string]any  `json:"template_variables,omitempty" doc:"Per-key overrides of the template's stored variables."`
 	Priority             *string         `json:"priority,omitempty" enum:"high,normal" default:"normal"`
 	FallbackToSMS        bool            `json:"fallback_to_sms,omitempty"`
 	ScheduledAt          *time.Time      `json:"scheduled_at,omitempty"`
@@ -130,10 +131,11 @@ func channelConfigured(ctx context.Context, deps RouterDeps, projectID pgtype.UU
 
 func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, body SendRequestBody, subscriberRequired bool) (validatedSend, error) {
 	fields := map[string]string{}
-	result := validatedSend{Variables: body.TemplateVariables}
-	if result.Variables == nil {
-		result.Variables = map[string]any{}
+	requestVariables := body.TemplateVariables
+	if requestVariables == nil {
+		requestVariables = map[string]any{}
 	}
+	result := validatedSend{}
 	contentPresent := body.Content != nil
 	templateIDPresent := body.TemplateID != nil
 	templateNamePresent := body.TemplateName != nil
@@ -255,6 +257,17 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 	}
 	if len(fields) > 0 {
 		return validatedSend{}, problem.NewValidation(fields)
+	}
+	if resolvedTemplate != nil {
+		storedVariables := map[string]any{}
+		if len(resolvedTemplate.Variables) > 0 {
+			if err := json.Unmarshal(resolvedTemplate.Variables, &storedVariables); err != nil {
+				return validatedSend{}, fmt.Errorf("decode template %q variables: %w", resolvedTemplate.Name, err)
+			}
+		}
+		result.Variables = controlplane.MergeTemplateVariables(storedVariables, requestVariables)
+	} else {
+		result.Variables = requestVariables
 	}
 	result.Template = resolvedTemplate
 	if contentPresent {

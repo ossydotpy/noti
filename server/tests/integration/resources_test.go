@@ -414,6 +414,10 @@ func TestResourceCommands(t *testing.T) {
 		if !templateRows[0].Description.Valid || templateRows[0].Description.String != "New description" {
 			t.Fatalf("stored template description: got %v, want New description", templateRows[0].Description)
 		}
+		storedVariables := decodeObject(t, templateRows[0].Variables)
+		if storedVariables["user_name"] != "Grace" {
+			t.Fatalf("stored template variables: got %v, want user_name Grace", storedVariables)
+		}
 	})
 
 	t.Run("topic_create_auto_slug_and_duplicate_fails", func(t *testing.T) {

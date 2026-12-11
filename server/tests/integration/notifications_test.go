@@ -16,6 +16,13 @@
 // send inline content with empty title and body returns 422 fields.content
 // send inline rendering substitutes title body and nested data_payload including missing variables
 // send from a template renders title body and nested data_payload from template variables
+// send from a template uses stored variables as defaults
+// send from a template by id uses stored variables as defaults
+// send from a template lets request variables override stored defaults
+// send from a template deep merges nested request variables over stored defaults
+// send from a template clears a value with null
+// send from a template with non-object variables returns 500
+// send inline content ignores stored template variables
 // idempotency replay returns a byte-identical body with no new notification or job
 // idempotency same key with a different body returns 409 idempotency_key_conflict
 // idempotency expired key reuse creates a fresh notification
@@ -275,6 +282,61 @@ func runNotifications(t *testing.T, client *http.Client, server *httptest.Server
 		}
 	})
 
+	t.Run("send from a template uses stored variables as defaults", func(t *testing.T) {
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, `{"subscriber_external_id":"render-user","channels":["push"],"template_name":"defaults"}`)
+		if fetched["title"] != "Hi Ada" || fetched["body"] != "saved | Ada | gold" {
+			t.Fatalf("stored defaults mismatch: %v", fetched)
+		}
+		dataPayload := decodeObjectValue(t, fetched["data_payload"])
+		if dataPayload["greeting"] != "Hello Ada" {
+			t.Fatalf("stored defaults data_payload: %v", fetched["data_payload"])
+		}
+	})
+
+	t.Run("send from a template by id uses stored variables as defaults", func(t *testing.T) {
+		payload := fmt.Sprintf(`{"subscriber_external_id":"render-user","channels":["push"],"template_id":%q}`, defaultsTemplateID)
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, payload)
+		if fetched["title"] != "Hi Ada" || fetched["body"] != "saved | Ada | gold" {
+			t.Fatalf("stored defaults by id mismatch: %v", fetched)
+		}
+	})
+
+	t.Run("send from a template lets request variables override stored defaults", func(t *testing.T) {
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, `{"subscriber_external_id":"render-user","channels":["push"],"template_name":"defaults","template_variables":{"note":"changed"}}`)
+		if fetched["body"] != "changed | Ada | gold" {
+			t.Fatalf("top-level override mismatch: %v", fetched)
+		}
+	})
+
+	t.Run("send from a template deep merges nested request variables over stored defaults", func(t *testing.T) {
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, `{"subscriber_external_id":"render-user","channels":["push"],"template_name":"defaults","template_variables":{"user":{"name":"Grace"}}}`)
+		if fetched["title"] != "Hi Grace" || fetched["body"] != "saved | Grace | gold" {
+			t.Fatalf("nested override mismatch: %v", fetched)
+		}
+	})
+
+	t.Run("send from a template clears a value with null", func(t *testing.T) {
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, `{"subscriber_external_id":"render-user","channels":["push"],"template_name":"defaults","template_variables":{"note":null}}`)
+		if fetched["body"] != " | Ada | gold" {
+			t.Fatalf("null clear mismatch: %v", fetched)
+		}
+	})
+
+	t.Run("send from a template with non-object variables returns 500", func(t *testing.T) {
+		insertTemplateWithVariables(t, pool, keys.projectID, "99999999-9999-9999-9999-999999999999", "broken-variables", "*", `{"body":"Hi"}`, `[]`)
+		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keys.valid, []byte(`{"subscriber_external_id":"render-user","channels":["push"],"template_name":"broken-variables"}`), nil)
+		if status != http.StatusInternalServerError {
+			t.Fatalf("non-object template variables: got status %d, want 500 (%s)", status, body)
+		}
+	})
+
+	t.Run("send inline content ignores stored template variables", func(t *testing.T) {
+		fetched, _ := sendAndFetchNotification(t, client, server, keys.valid, `{"subscriber_external_id":"render-user","channels":["push"],"content":{"title":"Hi {{user.name}}","body":"{{note}}"}}`)
+		if fetched["title"] != "Hi " || fetched["body"] != "" {
+			t.Fatalf("inline content used stored defaults: %v", fetched)
+		}
+	})
+
 	t.Run("idempotency replay returns a byte-identical body with no new notification or job", func(t *testing.T) {
 		payload := []byte(`{"subscriber_external_id":"render-user","channels":["push"],"content":{"title":"Idem","body":"Replay me"}}`)
 		headers := map[string]string{"Idempotency-Key": "idem-replay-1"}
@@ -380,4 +442,18 @@ func runSendToInactiveSubscriber(t *testing.T, client *http.Client, server *http
 		status, header, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", keys.valid, []byte(`{"subscriber_external_id":"inactive-send-user","channels":["push"],"content":{"title":"T","body":"B"}}`), nil)
 		assertValidationField(t, status, header, body, "subscriber_external_id")
 	})
+}
+
+func sendAndFetchNotification(t *testing.T, client *http.Client, server *httptest.Server, apiKey string, payload string) (map[string]any, string) {
+	t.Helper()
+	status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/notifications/send", apiKey, []byte(payload), nil)
+	if status != http.StatusAccepted {
+		t.Fatalf("send notification: got status %d (%s)", status, body)
+	}
+	notificationID := stringField(t, decodeObject(t, body), "id")
+	status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/notifications/"+notificationID, apiKey, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("get notification: got status %d (%s)", status, body)
+	}
+	return decodeObject(t, body), notificationID
 }

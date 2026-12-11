@@ -6,6 +6,7 @@
 // broadcast GET from another project returns 404
 // broadcast with zero eligible subscribers completes with zero notifications
 // broadcast from a template renders per subscriber at fanout
+// broadcast from a template uses stored defaults and request overrides
 // broadcast sms only alerts subscribers with a phone number
 // broadcast audience excludes subscribers created after the fanout cutoff
 // broadcast cancel stops fanout with no notifications created
@@ -252,6 +253,56 @@ func runBroadcasts(t *testing.T, client *http.Client, server *httptest.Server, p
 		}
 		if title != "Hi Ann" || notificationBody != "Deal Sale" {
 			t.Fatalf("template broadcast rendered: got title %q body %q, want Hi Ann / Deal Sale", title, notificationBody)
+		}
+	})
+
+	t.Run("broadcast from a template uses stored defaults and request overrides", func(t *testing.T) {
+		projectID, key := seedExecutionProject(t, queries, "broadcast-template-defaults")
+		insertTemplateWithVariables(t, pool, projectID, "88888888-8888-8888-8888-888888888888", "bc-defaults", "*", `{"title":"Hi {{subscriber.first_name}}","body":"Deal {{deal}} for {{audience}}"}`, `{"deal":"Default","audience":"all","tags":["a","b"],"note":"saved"}`)
+		execServer, _, stop := startExecutionServer(t, pool, queries, providers.NewRegistry())
+		defer stop()
+		createSubscriberViaAPI(t, client, execServer.URL, key, `{"external_id":"tmpl-defaults","first_name":"Dee"}`)
+		status, _, body := doRequest(t, client, http.MethodPost, execServer.URL+"/api/v1/broadcasts", key, []byte(`{"channels":["in_app"],"template_name":"bc-defaults","template_variables":{"audience":"vip","tags":["c"],"note":null}}`), nil)
+		if status != http.StatusAccepted {
+			t.Fatalf("defaults broadcast create: got status %d (%s)", status, body)
+		}
+		broadcastID := stringField(t, decodeObject(t, body), "id")
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			status, _, body = doRequest(t, client, http.MethodGet, execServer.URL+"/api/v1/broadcasts/"+broadcastID, key, nil, nil)
+			if status != http.StatusOK {
+				t.Fatalf("defaults broadcast get: got status %d (%s)", status, body)
+			}
+			if decodeObject(t, body)["status"] == "completed" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("defaults broadcast did not complete in time: %s", body)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		var title, notificationBody string
+		if err := pool.QueryRow(context.Background(), "SELECT title, body FROM notifications WHERE broadcast_id = $1", broadcastID).Scan(&title, &notificationBody); err != nil {
+			t.Fatalf("read defaults broadcast notification: %v", err)
+		}
+		if title != "Hi Dee" || notificationBody != "Deal Default for vip" {
+			t.Fatalf("defaults broadcast rendered: got title %q body %q, want Hi Dee / Deal Default for vip", title, notificationBody)
+		}
+		var raw []byte
+		if err := pool.QueryRow(context.Background(), "SELECT template_variables FROM broadcasts WHERE id = $1", broadcastID).Scan(&raw); err != nil {
+			t.Fatalf("read defaults broadcast variables: %v", err)
+		}
+		merged := decodeObject(t, raw)
+		if merged["deal"] != "Default" || merged["audience"] != "vip" {
+			t.Fatalf("defaults broadcast variables: %v", merged)
+		}
+		note, present := merged["note"]
+		if !present || note != nil {
+			t.Fatalf("null override not stored on broadcast: %v", merged)
+		}
+		tags, ok := merged["tags"].([]any)
+		if !ok || len(tags) != 1 || tags[0] != "c" {
+			t.Fatalf("array override not replaced on broadcast: %v", merged)
 		}
 	})
 

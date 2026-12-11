@@ -42,6 +42,7 @@ components:
           type: string
         template_variables:
           additionalProperties: {}
+          description: Per-key overrides of the template's stored variables.
           type: object
       type: object
     BroadcastResponse:
@@ -1007,6 +1008,7 @@ components:
           type: string
         variables:
           additionalProperties: {}
+          description: Default values used when a send omits a key in template_variables.
           type: object
       required:
         - channel
@@ -1091,6 +1093,7 @@ components:
           type: string
         template_variables:
           additionalProperties: {}
+          description: Per-key overrides of the template's stored variables.
           type: object
       type: object
     SessionResponse:
@@ -1451,6 +1454,7 @@ components:
           type: string
         variables:
           additionalProperties: {}
+          description: Default values used when a send omits a key in template_variables.
           type: object
         version:
           format: int32

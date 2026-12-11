@@ -199,9 +199,9 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                   </Field>
                   {variablePaths.length > 0 ? (
                     <div className="rounded-md border border-white/[0.07] bg-[#1b1b1b] p-3">
-                      <p className="text-[12px] font-[530] leading-4 text-foreground-secondary">Example values</p>
+                      <p className="text-[12px] font-[530] leading-4 text-foreground-secondary">Default values</p>
                       <p className="mt-1 text-[12px] leading-[18px] text-faint">
-                        Fill each blank to shape the preview. These values are saved with the template so the next edit starts here; a send uses the values your app supplies.
+                        Fill each blank to set what goes out when your app doesn't supply a value. Headline and message values also shape the preview.
                       </p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         {variablePaths.map((path) => (
@@ -209,7 +209,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                             <TextInput
                               value={variableValues[path] ?? ""}
                               onChange={(event) => setVariableValues({ ...variableValues, [path]: event.target.value })}
-                              placeholder="Example value"
+                              placeholder="Default value"
                             />
                           </Field>
                         ))}
@@ -257,7 +257,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                   </div>
                 </div>
                 <p className="text-[12px] leading-[18px] text-faint">
-                  Subscriber details use Ada Lovelace's profile. The example values above fill the blanks.
+                  Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>
               </div>
             </div>
@@ -269,7 +269,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                 Cancel
               </Button>
               <p className="w-full text-[12px] leading-[18px] text-faint sm:ml-auto sm:w-auto sm:max-w-[420px] sm:text-right">
-                Changing the message, where it's sent, or example values creates a new version. A team note change alone does not.
+                Changing the message, where it's sent, or default values creates a new version. A team note change alone does not.
               </p>
             </div>
           </form>

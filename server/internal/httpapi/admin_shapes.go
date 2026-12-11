@@ -53,7 +53,7 @@ type TemplateResponse struct {
 	Channel     string         `json:"channel"`
 	Description *string        `json:"description"`
 	Content     map[string]any `json:"content"`
-	Variables   map[string]any `json:"variables"`
+	Variables   map[string]any `json:"variables" doc:"Default values used when a send omits a key in template_variables."`
 	Version     int32          `json:"version"`
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`

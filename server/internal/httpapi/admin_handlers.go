@@ -248,7 +248,7 @@ type putTemplateInput struct {
 		Channel     string         `json:"channel"`
 		Description *string        `json:"description,omitempty"`
 		Content     map[string]any `json:"content"`
-		Variables   map[string]any `json:"variables,omitempty"`
+		Variables   map[string]any `json:"variables,omitempty" doc:"Default values used when a send omits a key in template_variables."`
 	}
 }
 
