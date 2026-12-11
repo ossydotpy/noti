@@ -8,6 +8,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminKey struct {
+	ID         pgtype.UUID
+	Name       string
+	KeyHash    string
+	KeyPrefix  string
+	Scope      string
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type ApiKey struct {
 	ID         pgtype.UUID
 	ProjectID  pgtype.UUID

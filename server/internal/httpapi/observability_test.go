@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/ossydotpy/noti/server/internal/problem"
 )
 
 var mintedRequestIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -77,12 +79,12 @@ func TestPanicRecoveredAsInternalErrorProblem(t *testing.T) {
 	if !mintedRequestIDPattern.MatchString(recorder.Header().Get(requestIDHeader)) {
 		t.Fatalf("panic response X-Request-Id = %q, want 32 lowercase hex characters", recorder.Header().Get(requestIDHeader))
 	}
-	var problem Problem
-	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil {
+	var body problem.Problem
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode panic problem body %q: %v", recorder.Body.String(), err)
 	}
-	if problem.Code != "internal_error" {
-		t.Fatalf("panic problem code = %q, want internal_error", problem.Code)
+	if body.Code != "internal_error" {
+		t.Fatalf("panic problem code = %q, want internal_error", body.Code)
 	}
 	if strings.Contains(recorder.Body.String(), "secret panic detail") {
 		t.Fatalf("panic problem body leaked panic text: %s", recorder.Body.String())

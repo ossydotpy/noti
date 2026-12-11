@@ -47,9 +47,9 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
 
 Three layers, three homes:
 
-- **Server** — environment only. Required: `NOTI_DATABASE_URL`, and `NOTI_SAT_SECRET` (outside `NOTI_ENV=dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30), `NOTI_LOG_LEVEL` (`debug|info|warn|error`, default `info`; JSON logs to stdout). `noti doctor` validates the live configuration.
-- **Projects and providers** — `noti.yaml`, reconciled with `noti apply` (below). This is deployment configuration: which projects exist and how each one sends.
-- **Templates, topics, and API keys** — project data in the database, managed with CLI commands (below), never in `noti.yaml`.
+- **Server** — environment only. Required: `NOTI_DATABASE_URL` and `NOTI_SAT_SECRET` (in every environment, including `dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30), `NOTI_LOG_LEVEL` (`debug|info|warn|error`, default `info`; JSON logs to stdout). `noti doctor` validates the live configuration.
+- **Projects and providers** — declared in `noti.yaml` and reconciled with `noti apply` (below), or managed at runtime through the control plane (below). `noti.yaml` is the bootstrap path: it creates or updates the projects and providers it lists and leaves every other row untouched.
+- **Templates, topics, API keys, and admin keys** — database rows managed through the control plane, or with the CLI commands below. Never in `noti.yaml`.
 
 Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
 
@@ -95,6 +95,20 @@ content:
 noti topic create --project my-app --name Announcements
 noti topic list --project my-app
 ```
+
+## Control plane
+
+Create an admin key with the CLI, then open the embedded UI at `/admin` and sign in with it (the key is exchanged for a short-lived session cookie; scripts can send it directly as `Authorization: Bearer ns_admin_…` to `/api/v1/admin/...`):
+
+```bash
+noti admin create --name gabriel-laptop --scope full   # prints the raw ns_admin_ key once
+noti admin list
+noti admin revoke --prefix ns_admin_XXXX
+```
+
+Admin keys are separate from project `ns_live_…` sending keys and never authenticate to the runtime API. Scopes are `read` (browse only) and `full` (mutations and provider test-sends). The CLI is the bootstrap and break-glass path: with every admin key revoked, `noti admin create` restores access. A binary built from a clean checkout without the UI build step serves `503` at `/admin`; CI builds `packages/control-plane` and copies it into `server/internal/adminui/dist` before building release binaries.
+
+The UI is the first client of the `/api/v1/admin/...` API: it lists and creates projects, adds and edits delivery services with their config fields and secret environment-variable names, edits message templates with a live preview, manages topics and sending keys, and shows instance health.
 
 ## Development
 

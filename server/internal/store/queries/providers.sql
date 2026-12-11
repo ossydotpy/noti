@@ -35,6 +35,10 @@ SET channel = sqlc.arg(channel),
 WHERE project_id = sqlc.arg(project_id) AND provider_type = sqlc.arg(provider_type) AND name = sqlc.arg(name)
 RETURNING *;
 
+-- name: DeleteProvider :execrows
+DELETE FROM providers
+WHERE project_id = sqlc.arg(project_id) AND provider_type = sqlc.arg(provider_type) AND name = sqlc.arg(name);
+
 -- name: ListProvidersByProject :many
 SELECT * FROM providers
 WHERE project_id = sqlc.arg(project_id)

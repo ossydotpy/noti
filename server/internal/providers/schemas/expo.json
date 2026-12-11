@@ -4,6 +4,6 @@
   "additionalProperties": false,
   "properties": {
     "endpoint": {"type": "string"},
-    "use_fcm_v1": {"type": "boolean"}
+    "use_fcm_v1": {"type": "boolean", "default": true}
   }
 }

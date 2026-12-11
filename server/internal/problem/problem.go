@@ -1,4 +1,4 @@
-package httpapi
+package problem
 
 import (
 	"encoding/json"
@@ -32,7 +32,7 @@ func (p *Problem) ContentType(ct string) string {
 	return ct
 }
 
-func codeForStatus(status int) string {
+func CodeForStatus(status int) string {
 	switch status {
 	case http.StatusBadRequest:
 		return "bad_request"
@@ -61,16 +61,16 @@ func codeForStatus(status int) string {
 	}
 }
 
-func newProblem(status int, detail string, errs ...error) *Problem {
+func New(status int, detail string, errs ...error) *Problem {
 	if detail == "" {
 		detail = http.StatusText(status)
 	}
-	problem := &Problem{
+	p := &Problem{
 		Type:   "about:blank",
 		Title:  http.StatusText(status),
 		Status: status,
 		Detail: detail,
-		Code:   codeForStatus(status),
+		Code:   CodeForStatus(status),
 	}
 	for _, err := range errs {
 		if err == nil {
@@ -89,35 +89,30 @@ func newProblem(status int, detail string, errs ...error) *Problem {
 		if location == "" {
 			location = "detail"
 		}
-		message := field.Message
-		if existing, present := problem.Fields[location]; present {
-			problem.Fields[location] = existing + "; " + message
-		} else {
-			if problem.Fields == nil {
-				problem.Fields = map[string]string{}
-			}
-			problem.Fields[location] = message
+		if p.Fields == nil {
+			p.Fields = map[string]string{}
 		}
+		AddFieldError(p.Fields, location, field.Message)
 	}
-	return problem
+	return p
 }
 
-func newProblemWithCode(status int, code string, detail string) *Problem {
-	problem := newProblem(status, detail)
+func NewWithCode(status int, code string, detail string) *Problem {
+	p := New(status, detail)
 	if code != "" {
-		problem.Code = code
+		p.Code = code
 	}
-	return problem
+	return p
 }
 
-func newValidationProblem(fields map[string]string) *Problem {
-	problem := newProblem(http.StatusUnprocessableEntity, "validation failed")
-	problem.Code = "validation_failed"
-	problem.Fields = fields
-	return problem
+func NewValidation(fields map[string]string) *Problem {
+	p := New(http.StatusUnprocessableEntity, "validation failed")
+	p.Code = "validation_failed"
+	p.Fields = fields
+	return p
 }
 
-func addFieldError(fields map[string]string, field string, message string) {
+func AddFieldError(fields map[string]string, field string, message string) {
 	if existing, present := fields[field]; present && existing != "" {
 		fields[field] = existing + "; " + message
 		return
@@ -125,23 +120,22 @@ func addFieldError(fields map[string]string, field string, message string) {
 	fields[field] = message
 }
 
-func installProblemError() {
-	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
-		return newProblem(status, msg, errs...)
-	}
-}
-
-func writeProblem(w http.ResponseWriter, status int, detail string) {
-	problem := newProblem(status, detail)
+func Respond(w http.ResponseWriter, p *Problem) {
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(problem)
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p)
 }
 
-func problemNotFound(w http.ResponseWriter, r *http.Request) {
-	writeProblem(w, http.StatusNotFound, "route not found")
+func Write(w http.ResponseWriter, status int, detail string) {
+	Respond(w, New(status, detail))
 }
 
-func problemMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	writeProblem(w, http.StatusMethodNotAllowed, "method not allowed")
+func WriteCoded(w http.ResponseWriter, status int, code string, detail string) {
+	Respond(w, NewWithCode(status, code, detail))
+}
+
+func Install() {
+	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+		return New(status, msg, errs...)
+	}
 }

@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -18,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/ossydotpy/noti/server/internal/config"
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
@@ -72,18 +71,6 @@ func (c *applyCounts) add(action string) {
 	case "unchanged":
 		c.unchanged++
 	}
-}
-
-var projectSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-var topicSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-var envRefPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
-var requiredSecretsByType = map[string][]string{
-	"expo":    {"access_token"},
-	"fcm":     {"private_key"},
-	"apns":    {"auth_key"},
-	"arkesel": {"api_key"},
-	"hubtel":  {"client_id", "client_secret"},
 }
 
 func NewApplyCmd() *cobra.Command {
@@ -169,7 +156,7 @@ func runApply(cmd *cobra.Command, filePath string, dryRun bool) error {
 }
 
 func validateApplyFile(file applyFile, registry *providers.Registry) ([]desiredProject, []string) {
-	validTypes := sortedKeys(requiredSecretsByType)
+	validTypes := controlplane.SortedKeys(controlplane.RequiredSecretsByType)
 	validTypesText := strings.Join(validTypes, ", ")
 	var validationErrors []string
 	desired := []desiredProject{}
@@ -180,7 +167,7 @@ func validateApplyFile(file applyFile, registry *providers.Registry) ([]desiredP
 		if project.Slug == "" {
 			validationErrors = append(validationErrors, fmt.Sprintf("%s: slug is required", projectPath))
 		} else {
-			if !projectSlugPattern.MatchString(project.Slug) {
+			if !controlplane.ProjectSlugPattern.MatchString(project.Slug) {
 				validationErrors = append(validationErrors, fmt.Sprintf("%s: invalid slug %q: must match ^[a-z0-9][a-z0-9-]*$", projectPath, project.Slug))
 			}
 			if seenProjectSlugs[project.Slug] {
@@ -240,120 +227,27 @@ func validateApplyProvider(projectPath string, index int, provider applyProvider
 	if configMap == nil {
 		configMap = map[string]any{}
 	}
-	configJSON, err := canonicalJSON(configMap)
+	configRaw, err := json.Marshal(configMap)
 	if err != nil {
 		validationErrors = append(validationErrors, fmt.Sprintf("%s: config: cannot encode as JSON: %v", providerPath, err))
-		configJSON = []byte("{}")
+		configRaw = []byte("{}")
 	}
-	channel := ""
-	if registered, ok := registry.Get(provider.Type); ok {
-		channel = registered.Channel()
-		if err := registry.ValidateConfig(provider.Type, configJSON); err != nil {
-			validationErrors = append(validationErrors, fmt.Sprintf("%s: invalid config: %v", providerPath, err))
-		}
-	}
-	secretRefs := map[string]string{}
+	validation := controlplane.ValidateProviderWrite(registry, provider.Type, configRaw, provider.Secrets)
 	if typeKnown {
-		accepted := requiredSecretsByType[provider.Type]
-		acceptedSet := map[string]bool{}
-		for _, key := range accepted {
-			acceptedSet[key] = true
+		for _, message := range validation.Fields.Messages() {
+			validationErrors = append(validationErrors, providerPath+": "+message)
 		}
-		acceptedText := strings.Join(accepted, ", ")
-		for _, key := range sortedKeys(provider.Secrets) {
-			if !acceptedSet[key] {
-				validationErrors = append(validationErrors, fmt.Sprintf("%s: unknown secret key %q; accepted keys: %s", providerPath, key, acceptedText))
-			}
-		}
-		var missing []string
-		for _, key := range accepted {
-			if _, present := provider.Secrets[key]; !present {
-				missing = append(missing, key)
-			}
-		}
-		if len(missing) > 0 {
-			validationErrors = append(validationErrors, fmt.Sprintf("%s: missing required secrets: %s", providerPath, strings.Join(missing, ", ")))
-		}
-		for _, key := range accepted {
-			rawRef, present := provider.Secrets[key]
-			if !present {
-				continue
-			}
-			envName, validRef := parseSecretRef(rawRef)
-			if !validRef {
-				validationErrors = append(validationErrors, fmt.Sprintf("%s: secret %s: malformed env var reference", providerPath, key))
-				continue
-			}
-			secretRefs[key] = envName
-			if os.Getenv(envName) == "" {
-				validationErrors = append(validationErrors, fmt.Sprintf("%s: secret env var %s is not set", providerPath, envName))
-			}
-		}
-	}
-	secretRefsJSON, err := canonicalJSON(secretRefs)
-	if err != nil {
-		validationErrors = append(validationErrors, fmt.Sprintf("%s: secrets: cannot encode as JSON: %v", providerPath, err))
-		secretRefsJSON = []byte("{}")
 	}
 	desired := desiredProvider{
 		Type:           provider.Type,
 		Name:           provider.Name,
-		Channel:        channel,
+		Channel:        validation.Channel,
 		Priority:       priority,
 		IsActive:       isActive,
-		ConfigJSON:     configJSON,
-		SecretRefsJSON: secretRefsJSON,
+		ConfigJSON:     validation.ConfigJSON,
+		SecretRefsJSON: validation.SecretRefsJSON,
 	}
 	return desired, validationErrors
-}
-
-func slugify(name string) string {
-	var builder strings.Builder
-	inSeparatorRun := false
-	for _, r := range strings.ToLower(name) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			builder.WriteRune(r)
-			inSeparatorRun = false
-		} else if !inSeparatorRun {
-			builder.WriteByte('-')
-			inSeparatorRun = true
-		}
-	}
-	return strings.Trim(builder.String(), "-")
-}
-
-func parseSecretRef(raw string) (string, bool) {
-	if strings.HasPrefix(raw, "${") {
-		if !strings.HasSuffix(raw, "}") {
-			return "", false
-		}
-		inner := raw[2 : len(raw)-1]
-		if !envRefPattern.MatchString(inner) {
-			return "", false
-		}
-		return inner, true
-	}
-	if !envRefPattern.MatchString(raw) {
-		return "", false
-	}
-	return raw, true
-}
-
-func sortedKeys[V any](values map[string]V) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-func canonicalJSON(value any) ([]byte, error) {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return normalizeJSON(raw)
 }
 
 func normalizeJSON(raw []byte) ([]byte, error) {

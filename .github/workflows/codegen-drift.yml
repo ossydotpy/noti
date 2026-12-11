@@ -48,3 +48,22 @@ jobs:
         run: |
           git add -A packages/sdk-ts/src/schema.d.ts
           git diff --cached --exit-code -- packages/sdk-ts/src/schema.d.ts
+
+  control-plane-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Regenerate control-plane types
+        run: pnpm --filter control-plane generate
+      - name: Fail on control-plane type drift
+        run: |
+          git add -A packages/control-plane/src/schema.d.ts
+          git diff --cached --exit-code -- packages/control-plane/src/schema.d.ts

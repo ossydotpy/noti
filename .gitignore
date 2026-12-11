@@ -31,3 +31,6 @@ dist/
 
 server/noti
 server/coverage.out
+!server/internal/adminui/dist/
+server/internal/adminui/dist/*
+!server/internal/adminui/dist/.keep

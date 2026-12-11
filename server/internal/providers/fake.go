@@ -41,6 +41,10 @@ func (f *FakeProvider) ConfigSchema() *jsonschema.Schema {
 	return anyObjectSchema
 }
 
+func (f *FakeProvider) SchemaDocument() []byte {
+	return anyObjectSchemaDocument
+}
+
 func (f *FakeProvider) Send(_ context.Context, msg Message, _ json.RawMessage, _ map[string]string) (Result, error) {
 	f.mu.Lock()
 	f.messages = append(f.messages, cloneMessage(msg))

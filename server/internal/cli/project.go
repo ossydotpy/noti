@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/cobra"
 
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -64,7 +65,7 @@ func newProjectListCmd() *cobra.Command {
 }
 
 func runProjectCreate(cmd *cobra.Command, slug string, name string) error {
-	if !projectSlugPattern.MatchString(slug) {
+	if !controlplane.ProjectSlugPattern.MatchString(slug) {
 		return fmt.Errorf("invalid project slug %q", slug)
 	}
 	if name == "" {

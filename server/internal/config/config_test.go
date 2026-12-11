@@ -14,6 +14,7 @@ func loadWithLogLevel(t *testing.T, level string) (Config, error) {
 	t.Helper()
 	t.Setenv("NOTI_DATABASE_URL", "postgres://noti:noti@127.0.0.1:1/noti?sslmode=disable")
 	t.Setenv("NOTI_ENV", "dev")
+	t.Setenv("NOTI_SAT_SECRET", "test-sat-secret")
 	t.Setenv("NOTI_LOG_LEVEL", level)
 	return Load()
 }

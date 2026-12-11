@@ -31,6 +31,26 @@ jobs:
           print(f"all versions match v{tag}")
           PY
 
+  docker-image:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build control-plane UI into embed directory
+        run: |
+          pnpm --filter control-plane build
+          cp -R packages/control-plane/dist/* server/internal/adminui/dist/
+      - name: Build Docker image
+        run: docker build -t noti:${{ github.ref_name }} ./server
+
   publish-npm:
     needs: verify
     runs-on: ubuntu-latest

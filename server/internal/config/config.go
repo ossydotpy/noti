@@ -136,8 +136,8 @@ func Load() (Config, error) {
 	if cfg.Env == "" {
 		cfg.Env = "production"
 	}
-	if cfg.SATSecret == "" && !cfg.IsDev() {
-		return Config{}, fmt.Errorf("NOTI_SAT_SECRET is required outside dev")
+	if cfg.SATSecret == "" {
+		return Config{}, fmt.Errorf("NOTI_SAT_SECRET is required")
 	}
 	return cfg, nil
 }

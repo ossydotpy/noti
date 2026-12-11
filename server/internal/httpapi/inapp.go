@@ -15,6 +15,7 @@ import (
 
 	"github.com/ossydotpy/noti/server/internal/inapp"
 	"github.com/ossydotpy/noti/server/internal/lifecycle"
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -243,7 +244,7 @@ func requestMetadataJSON(ctx context.Context) []byte {
 
 func sessionSubscriber(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, externalID *string) (store.Subscriber, error) {
 	if externalID == nil || *externalID == "" {
-		return store.Subscriber{}, newValidationProblem(map[string]string{
+		return store.Subscriber{}, problem.NewValidation(map[string]string{
 			"subscriber_external_id": "subscriber_external_id is required",
 		})
 	}
@@ -252,10 +253,10 @@ func sessionSubscriber(ctx context.Context, deps RouterDeps, projectID pgtype.UU
 		ExternalID: *externalID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !lifecycle.SubscriberAccessAllowed(subscriber.IsActive)) {
-		return store.Subscriber{}, newProblem(http.StatusNotFound, "subscriber not found")
+		return store.Subscriber{}, problem.New(http.StatusNotFound, "subscriber not found")
 	}
 	if err != nil {
-		return store.Subscriber{}, newProblem(http.StatusInternalServerError, "failed to get subscriber")
+		return store.Subscriber{}, problem.New(http.StatusInternalServerError, "failed to get subscriber")
 	}
 	return subscriber, nil
 }
@@ -309,7 +310,7 @@ func registerInAppSessionHandlers(api huma.API, deps RouterDeps, service *inapp.
 		}
 		accessToken, refreshToken, effectiveSAT, err := service.Issue(ctx, subscriber, projectID, input.Body.ExpiresIn, input.Body.RefreshExpiresIn, requestMetadataJSON(ctx))
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to issue session tokens")
+			return nil, problem.New(http.StatusInternalServerError, "failed to issue session tokens")
 		}
 		return &createSessionOutput{
 			Status: http.StatusCreated,
@@ -340,7 +341,7 @@ func registerInAppSessionHandlers(api huma.API, deps RouterDeps, service *inapp.
 		}
 		count, err := service.RevokeAll(ctx, projectID, subscriber.ID)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to revoke refresh tokens")
+			return nil, problem.New(http.StatusInternalServerError, "failed to revoke refresh tokens")
 		}
 		return &revokeSessionOutput{Body: RevokeSessionResponseBody{
 			RevokedCount: count,
@@ -358,14 +359,14 @@ func registerRefreshSessionHandler(api huma.API, deps RouterDeps, service *inapp
 		Summary:     "Rotate a refresh token and issue a new token pair",
 	}, func(ctx context.Context, input *refreshSessionInput) (*refreshSessionOutput, error) {
 		if input.Body.RefreshToken == nil || *input.Body.RefreshToken == "" {
-			return nil, newProblemWithCode(http.StatusUnauthorized, "invalid_token", "invalid refresh token")
+			return nil, problem.NewWithCode(http.StatusUnauthorized, "invalid_token", "invalid refresh token")
 		}
 		accessToken, refreshToken, effectiveSAT, subscriber, _, err := service.Rotate(ctx, *input.Body.RefreshToken, input.Body.ExpiresIn, requestMetadataJSON(ctx))
 		if errors.Is(err, inapp.ErrInvalidRefreshToken) {
-			return nil, newProblemWithCode(http.StatusUnauthorized, "invalid_token", "invalid refresh token")
+			return nil, problem.NewWithCode(http.StatusUnauthorized, "invalid_token", "invalid refresh token")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to rotate refresh token")
+			return nil, problem.New(http.StatusInternalServerError, "failed to rotate refresh token")
 		}
 		return &refreshSessionOutput{Body: SessionResponseBody{
 			AccessToken:  accessToken,
@@ -406,7 +407,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			fields["read"] = "read must be true or false"
 		}
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		params := store.ListInAppFeedParams{
 			ProjectID:    projectID,
@@ -424,7 +425,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListInAppFeed(ctx, params)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list in-app feed")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list in-app feed")
 		}
 		data := make([]InAppFeedItem, 0, limit)
 		var nextCursor *string
@@ -455,7 +456,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			Now:          pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
 		})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to count unread in-app notifications")
+			return nil, problem.New(http.StatusInternalServerError, "failed to count unread in-app notifications")
 		}
 		return &unreadCountOutput{Body: UnreadCountBody{Count: int(count)}}, nil
 	})
@@ -472,16 +473,16 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		}
 		itemID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "in-app notification not found")
+			return nil, problem.New(http.StatusNotFound, "in-app notification not found")
 		}
 		if _, err := deps.Queries.GetInAppByIDForSubscriber(ctx, store.GetInAppByIDForSubscriberParams{
 			ID:           itemID,
 			ProjectID:    projectID,
 			SubscriberID: subscriber.ID,
 		}); errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "in-app notification not found")
+			return nil, problem.New(http.StatusNotFound, "in-app notification not found")
 		} else if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get in-app notification")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get in-app notification")
 		}
 		row, err := deps.Queries.MarkInAppRead(ctx, store.MarkInAppReadParams{
 			Now:          pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
@@ -490,10 +491,10 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			SubscriberID: subscriber.ID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "in-app notification not found")
+			return nil, problem.New(http.StatusNotFound, "in-app notification not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to mark in-app notification read")
+			return nil, problem.New(http.StatusInternalServerError, "failed to mark in-app notification read")
 		}
 		return &markInAppReadOutput{Body: inAppFeedItemToResponse(row)}, nil
 	})
@@ -512,7 +513,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		limit := parseListLimit(input.Limit, fields)
 		cursor, hasCursor := parseFeedCursor(input.Cursor, fields)
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		params := store.ListSubscriberTopicsParams{
 			ProjectID:    projectID,
@@ -527,7 +528,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListSubscriberTopics(ctx, params)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list subscriber topics")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list subscriber topics")
 		}
 		data := make([]SubscriberTopicItem, 0, limit)
 		var nextCursor *string
@@ -563,21 +564,21 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			}
 		}
 		if source != "api" && source != "webhook" && source != "manual" {
-			return nil, newValidationProblem(map[string]string{"source": "source must be one of api, webhook, manual"})
+			return nil, problem.NewValidation(map[string]string{"source": "source must be one of api, webhook, manual"})
 		}
 		if len(metadata) == 0 {
 			metadata = []byte("{}")
 		}
 		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "topic not found")
+			return nil, problem.New(http.StatusNotFound, "topic not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get topic")
 		}
 		tx, err := deps.Pool.Begin(ctx)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
+			return nil, problem.New(http.StatusInternalServerError, "failed to begin transaction")
 		}
 		defer tx.Rollback(ctx)
 		txQueries := deps.Queries.WithTx(tx)
@@ -587,7 +588,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			SubscriberID: subscriber.ID,
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get topic subscription")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get topic subscription")
 		}
 		slug := topic.Slug
 		externalID := subscriber.ExternalID
@@ -604,7 +605,7 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 				Source:    source,
 				Metadata:  metadata,
 			}); err != nil {
-				return nil, newProblem(http.StatusInternalServerError, "failed to reactivate topic subscription")
+				return nil, problem.New(http.StatusInternalServerError, "failed to reactivate topic subscription")
 			}
 		} else if _, err := txQueries.CreateTopicSubscription(ctx, store.CreateTopicSubscriptionParams{
 			ProjectID:    projectID,
@@ -613,16 +614,16 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			Source:       source,
 			Metadata:     metadata,
 		}); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to create topic subscription")
+			return nil, problem.New(http.StatusInternalServerError, "failed to create topic subscription")
 		}
 		if err := txQueries.RecomputeTopicSubscriberCount(ctx, store.RecomputeTopicSubscriberCountParams{
 			ID:        topic.ID,
 			ProjectID: projectID,
 		}); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to update topic subscriber count")
+			return nil, problem.New(http.StatusInternalServerError, "failed to update topic subscriber count")
 		}
 		if err := tx.Commit(ctx); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to commit topic subscription")
+			return nil, problem.New(http.StatusInternalServerError, "failed to commit topic subscription")
 		}
 		return &subscribeTopicOutput{
 			Status: http.StatusCreated,
@@ -646,14 +647,14 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 		}
 		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "topic not found")
+			return nil, problem.New(http.StatusNotFound, "topic not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get topic")
 		}
 		tx, err := deps.Pool.Begin(ctx)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to begin transaction")
+			return nil, problem.New(http.StatusInternalServerError, "failed to begin transaction")
 		}
 		defer tx.Rollback(ctx)
 		txQueries := deps.Queries.WithTx(tx)
@@ -663,18 +664,18 @@ func registerInAppHandlers(api huma.API, deps RouterDeps) {
 			TopicID:      topic.ID,
 			SubscriberID: subscriber.ID,
 		}); errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblemWithCode(http.StatusNotFound, "not_subscribed", "not subscribed to this topic")
+			return nil, problem.NewWithCode(http.StatusNotFound, "not_subscribed", "not subscribed to this topic")
 		} else if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to unsubscribe from topic")
+			return nil, problem.New(http.StatusInternalServerError, "failed to unsubscribe from topic")
 		}
 		if err := txQueries.RecomputeTopicSubscriberCount(ctx, store.RecomputeTopicSubscriberCountParams{
 			ID:        topic.ID,
 			ProjectID: projectID,
 		}); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to update topic subscriber count")
+			return nil, problem.New(http.StatusInternalServerError, "failed to update topic subscriber count")
 		}
 		if err := tx.Commit(ctx); err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to commit topic unsubscription")
+			return nil, problem.New(http.StatusInternalServerError, "failed to commit topic unsubscription")
 		}
 		slug := topic.Slug
 		externalID := subscriber.ExternalID

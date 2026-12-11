@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/ossydotpy/noti/server/internal/problem"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -203,7 +204,7 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 			fields["is_active"] = "is_active must not be null"
 		}
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		setEmail, email := nullableTextParam(body, "email", body.Email)
 		setFirstName, firstName := nullableTextParam(body, "first_name", body.FirstName)
@@ -243,7 +244,7 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		}
 		row, err := deps.Queries.UpsertSubscriber(ctx, params)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to upsert subscriber")
+			return nil, problem.New(http.StatusInternalServerError, "failed to upsert subscriber")
 		}
 		status := http.StatusOK
 		if row.Inserted {
@@ -286,7 +287,7 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 			}
 		}
 		if len(fields) > 0 {
-			return nil, newValidationProblem(fields)
+			return nil, problem.NewValidation(fields)
 		}
 		params := store.ListSubscribersCursorParams{
 			ProjectID:  projectID,
@@ -312,7 +313,7 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		}
 		rows, err := deps.Queries.ListSubscribersCursor(ctx, params)
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list subscribers")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list subscribers")
 		}
 		data := make([]SubscriberResponse, 0, limit)
 		var nextCursor *string
@@ -339,18 +340,18 @@ func registerSubscriberHandlers(api huma.API, deps RouterDeps) {
 		}
 		subscriberID, valid := parseUUID(input.ID)
 		if !valid {
-			return nil, newProblem(http.StatusNotFound, "subscriber not found")
+			return nil, problem.New(http.StatusNotFound, "subscriber not found")
 		}
 		subscriber, err := deps.Queries.GetSubscriberByID(ctx, store.GetSubscriberByIDParams{ID: subscriberID, ProjectID: projectID})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, newProblem(http.StatusNotFound, "subscriber not found")
+			return nil, problem.New(http.StatusNotFound, "subscriber not found")
 		}
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to get subscriber")
+			return nil, problem.New(http.StatusInternalServerError, "failed to get subscriber")
 		}
 		devices, err := deps.Queries.ListDevicesBySubscriber(ctx, store.ListDevicesBySubscriberParams{SubscriberID: subscriberID, ProjectID: projectID})
 		if err != nil {
-			return nil, newProblem(http.StatusInternalServerError, "failed to list devices")
+			return nil, problem.New(http.StatusInternalServerError, "failed to list devices")
 		}
 		deviceResponses := make([]DeviceResponse, 0, len(devices))
 		for _, device := range devices {

@@ -1,45 +1,25 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/spf13/cobra"
 
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/providers"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
-
-func sortedResourceProviderTypes() []string {
-	return sortedKeys(requiredSecretsByType)
-}
-
-func parseResourceSecretRefs(raw []byte) (map[string]string, error) {
-	refs := map[string]string{}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return refs, nil
-	}
-	if err := json.Unmarshal(raw, &refs); err != nil {
-		return nil, err
-	}
-	if refs == nil {
-		refs = map[string]string{}
-	}
-	return refs, nil
-}
 
 func formatResourceSecretRefs(refs map[string]string) string {
 	if len(refs) == 0 {
 		return "-"
 	}
-	keys := sortedKeys(refs)
+	keys := controlplane.SortedKeys(refs)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, key+"="+refs[key])
@@ -138,57 +118,22 @@ func newProviderTestCmd() *cobra.Command {
 
 func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string, name string, priority int32, configJSON string, secrets []string) error {
 	registry := providers.Bundled()
-	implementation, knownType := registry.Get(providerType)
-	acceptedSecrets, knownSecrets := requiredSecretsByType[providerType]
-	if !knownType || !knownSecrets {
-		return fmt.Errorf("unknown provider type %q (valid types: %s)", providerType, strings.Join(sortedResourceProviderTypes(), ", "))
-	}
 	if name == "" {
 		return fmt.Errorf("--name is required for provider type %q in project %q", providerType, projectSlug)
 	}
-	var configObject map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(configJSON), &configObject); err != nil || configObject == nil {
-		return fmt.Errorf("invalid --config for provider type %q: must be a JSON object", providerType)
-	}
-	if err := registry.ValidateConfig(providerType, json.RawMessage(configJSON)); err != nil {
-		return err
-	}
-	accepted := append([]string{}, acceptedSecrets...)
-	sort.Strings(accepted)
 	secretRefs := map[string]string{}
 	for _, secret := range secrets {
 		index := strings.Index(secret, "=")
 		if index < 0 {
 			return fmt.Errorf("invalid --secret %q: expected LOGICAL=ENVVAR", secret)
 		}
-		logicalName := secret[:index]
-		envVarName := secret[index+1:]
-		found := false
-		for _, acceptedName := range accepted {
-			if logicalName == acceptedName {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("--secret key %q is not accepted for provider type %q (accepted: %s)", logicalName, providerType, strings.Join(accepted, ", "))
-		}
-		if !envRefPattern.MatchString(envVarName) {
-			return fmt.Errorf("invalid secret env var name %q in --secret %q", envVarName, secret)
-		}
-		if os.Getenv(envVarName) == "" {
-			return fmt.Errorf("secret env var %q for %q is not set or empty", envVarName, logicalName)
-		}
-		secretRefs[logicalName] = envVarName
+		secretRefs[secret[:index]] = secret[index+1:]
 	}
-	missing := []string{}
-	for _, requiredName := range accepted {
-		if _, present := secretRefs[requiredName]; !present {
-			missing = append(missing, requiredName)
-		}
+	validation := controlplane.ValidateProviderWrite(registry, providerType, json.RawMessage(configJSON), secretRefs)
+	if !validation.Fields.Empty() {
+		return errors.New(strings.Join(validation.Fields.Messages(), "; "))
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("missing required secret(s) for provider type %q: %s", providerType, strings.Join(missing, ", "))
-	}
+	implementation, _ := registry.Get(providerType)
 	queries, closePool, err := openResourceStore(cmd.Context())
 	if err != nil {
 		return err
@@ -203,10 +148,6 @@ func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string,
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("check provider %s/%s in project %q: %w", providerType, name, projectSlug, err)
 	}
-	secretRefsJSON, err := json.Marshal(secretRefs)
-	if err != nil {
-		return fmt.Errorf("encode secret refs for provider %s/%s: %w", providerType, name, err)
-	}
 	if _, err := queries.CreateProvider(cmd.Context(), store.CreateProviderParams{
 		ProjectID:     project.ID,
 		ProviderType:  providerType,
@@ -214,8 +155,8 @@ func runProviderAdd(cmd *cobra.Command, projectSlug string, providerType string,
 		Channel:       implementation.Channel(),
 		Priority:      priority,
 		IsActive:      true,
-		Config:        []byte(configJSON),
-		SecretEnvRefs: secretRefsJSON,
+		Config:        validation.ConfigJSON,
+		SecretEnvRefs: validation.SecretRefsJSON,
 	}); err != nil {
 		return fmt.Errorf("create provider %s/%s in project %q: %w", providerType, name, projectSlug, err)
 	}
@@ -240,7 +181,7 @@ func runProviderList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 	if asJSON {
 		rows := []providerJSONRow{}
 		for _, providerRow := range providerRows {
-			refs, err := parseResourceSecretRefs(providerRow.SecretEnvRefs)
+			refs, err := controlplane.ParseSecretRefs(providerRow.SecretEnvRefs)
 			if err != nil {
 				return fmt.Errorf("parse secret_env_refs for provider %s/%s: %w", providerRow.ProviderType, providerRow.Name, err)
 			}
@@ -257,7 +198,7 @@ func runProviderList(cmd *cobra.Command, projectSlug string, asJSON bool) error 
 	}
 	rows := [][]string{}
 	for _, providerRow := range providerRows {
-		refs, err := parseResourceSecretRefs(providerRow.SecretEnvRefs)
+		refs, err := controlplane.ParseSecretRefs(providerRow.SecretEnvRefs)
 		if err != nil {
 			return fmt.Errorf("parse secret_env_refs for provider %s/%s: %w", providerRow.ProviderType, providerRow.Name, err)
 		}

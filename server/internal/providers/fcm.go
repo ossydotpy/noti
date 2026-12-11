@@ -70,6 +70,10 @@ func (p *FCMProvider) ConfigSchema() *jsonschema.Schema {
 	return fcmConfigSchema
 }
 
+func (p *FCMProvider) SchemaDocument() []byte {
+	return fcmConfigSchemaDocument
+}
+
 func (p *FCMProvider) httpClient() *http.Client {
 	if p.HTTPClient != nil {
 		return p.HTTPClient

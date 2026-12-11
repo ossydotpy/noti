@@ -80,6 +80,13 @@ VALUES (
 )
 RETURNING *;
 
+-- name: UpdateTopic :one
+UPDATE topics
+SET name = sqlc.arg(name),
+    description = sqlc.narg(description)::text
+WHERE project_id = sqlc.arg(project_id) AND slug = sqlc.arg(slug)
+RETURNING *;
+
 -- name: ListTopicsByProject :many
 SELECT * FROM topics
 WHERE project_id = sqlc.arg(project_id)

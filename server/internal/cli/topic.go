@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/spf13/cobra"
 
+	"github.com/ossydotpy/noti/server/internal/controlplane"
 	"github.com/ossydotpy/noti/server/internal/store"
 )
 
@@ -18,14 +20,6 @@ func resourceTextPtr(value pgtype.Text) *string {
 	}
 	result := value.String
 	return &result
-}
-
-func slugifyTopicName(name string) (string, error) {
-	slug := slugify(name)
-	if slug == "" {
-		return "", fmt.Errorf("cannot derive slug from name %q", name)
-	}
-	return slug, nil
 }
 
 type topicJSONRow struct {
@@ -94,17 +88,9 @@ func runTopicCreate(cmd *cobra.Command, projectSlug string, name string, slug st
 	if name == "" {
 		return fmt.Errorf("--name is required for project %q", projectSlug)
 	}
-	topicSlug := slug
-	if topicSlug != "" {
-		if !topicSlugPattern.MatchString(topicSlug) {
-			return fmt.Errorf("invalid topic slug %q", topicSlug)
-		}
-	} else {
-		derivedSlug, err := slugifyTopicName(name)
-		if err != nil {
-			return err
-		}
-		topicSlug = derivedSlug
+	topicSlug, fields := controlplane.ResolveTopicSlug(name, slug)
+	if !fields.Empty() {
+		return errors.New(strings.Join(fields.Messages(), "; "))
 	}
 	descriptionText := pgtype.Text{}
 	if description != "" {
