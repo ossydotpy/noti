@@ -45,7 +45,7 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-export function TemplatesPanel({ slug, projectName }: { slug: string; projectName: string }) {
+export function TemplatesPanel({ slug, projectName, canConfigure = true }: { slug: string; projectName: string; canConfigure?: boolean }) {
   const queryClient = useQueryClient();
   const [editingName, setEditingName] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -158,7 +158,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
   const previewTitle = renderTemplateString(title, sample);
   const previewBody = renderTemplateString(body, sample);
 
-  const showForm = isNew || editingName !== null;
+  const showForm = canConfigure && (isNew || editingName !== null);
 
   return (
     <div className="space-y-4">
@@ -167,9 +167,11 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
           <PanelTitle>Messages</PanelTitle>
           <MutedText className="mt-1">Save your wording once, then send it as a push notification, a text message, or both.</MutedText>
         </div>
-        <Button variant="primary" onClick={startCreate} className={showForm ? "invisible" : ""}>
-          New message
-        </Button>
+        {canConfigure ? (
+          <Button variant="primary" onClick={startCreate} className={showForm ? "invisible" : ""}>
+            New message
+          </Button>
+        ) : null}
       </div>
       <ErrorBanner message={error} />
       {showForm ? (
@@ -290,7 +292,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                 {template.description ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{template.description}</p> : null}
                 <p className="mt-2 text-[13px] leading-5 text-foreground-secondary">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
               </div>
-              <Button onClick={() => startEdit(template)}>Edit</Button>
+              {canConfigure ? <Button onClick={() => startEdit(template)}>Edit</Button> : null}
             </div>
           </Card>
         ))}

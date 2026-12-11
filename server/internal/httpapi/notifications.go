@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,6 +86,31 @@ type validatedSend struct {
 	Source     SendContent
 	Priority   string
 	Variables  map[string]any
+}
+
+type sendActor struct {
+	AdminKeyID pgtype.UUID
+}
+
+type notificationEncoder func(notification store.Notification, subscriberExternalID string) ([]byte, error)
+
+type topicEncoder func(topicSlug string, channels []string, batchID pgtype.UUID, notifications []store.Notification) ([]byte, error)
+
+func newBatchID() (pgtype.UUID, error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("generate batch id: %w", err)
+	}
+	raw[6] = (raw[6] & 0x0f) | 0x40
+	raw[8] = (raw[8] & 0x3f) | 0x80
+	return pgtype.UUID{Bytes: raw, Valid: true}, nil
+}
+
+func sendProblem(err error, fallback string) error {
+	if problemResponse, isProblem := err.(*problem.Problem); isProblem {
+		return problemResponse
+	}
+	return problem.New(http.StatusInternalServerError, fallback)
 }
 
 func hasChannel(channels []string, target string) bool {
@@ -284,7 +310,7 @@ func validateSendRequest(ctx context.Context, deps RouterDeps, projectID pgtype.
 	return result, nil
 }
 
-func createNotificationInTx(ctx context.Context, deps RouterDeps, txQueries *store.Queries, tx pgx.Tx, projectID pgtype.UUID, subscriber store.Subscriber, body SendRequestBody, validated validatedSend) (store.Notification, error) {
+func createNotificationInTx(ctx context.Context, deps RouterDeps, txQueries *store.Queries, tx pgx.Tx, projectID pgtype.UUID, subscriber store.Subscriber, body SendRequestBody, validated validatedSend, batchID pgtype.UUID, adminKeyID pgtype.UUID) (store.Notification, error) {
 	var templateID pgtype.UUID
 	if validated.Template != nil {
 		templateID = pgtype.UUID{Bytes: validated.Template.ID.Bytes, Valid: true}
@@ -310,9 +336,74 @@ func createNotificationInTx(ctx context.Context, deps RouterDeps, txQueries *sto
 			DataPayload: validated.Source.DataPayload,
 			ImageURL:    validated.Source.ImageURL,
 		},
-		InApp: inApp,
+		InApp:      inApp,
+		BatchID:    batchID,
+		AdminKeyID: adminKeyID,
 	})
 	return notification, err
+}
+
+func sendSubscriberNotification(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, actor sendActor, body SendRequestBody, encode notificationEncoder) (int, []byte, error) {
+	validated, err := validateSendRequest(ctx, deps, projectID, body, true)
+	if err != nil {
+		return 0, nil, err
+	}
+	request, hasRequest := idempotencyFromContext(ctx)
+	status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notification", "failed to commit notification", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		batchID, err := newBatchID()
+		if err != nil {
+			return 0, nil, err
+		}
+		notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, validated.Subscriber, body, validated, batchID, actor.AdminKeyID)
+		if err != nil {
+			return 0, nil, err
+		}
+		responseBytes, err := encode(notification, validated.Subscriber.ExternalID)
+		return http.StatusAccepted, responseBytes, err
+	})
+	if problemResponse != nil {
+		return 0, nil, problemResponse
+	}
+	return status, rawBody, nil
+}
+
+func sendTopicNotification(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, actor sendActor, slug string, body SendRequestBody, encode topicEncoder) (int, []byte, error) {
+	topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: slug})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, problem.New(http.StatusNotFound, "topic not found")
+	}
+	if err != nil {
+		return 0, nil, problem.New(http.StatusInternalServerError, "failed to get topic")
+	}
+	validated, err := validateSendRequest(ctx, deps, projectID, body, false)
+	if err != nil {
+		return 0, nil, err
+	}
+	recipients, err := deps.Queries.ListTopicRecipients(ctx, store.ListTopicRecipientsParams{ProjectID: projectID, TopicID: topic.ID})
+	if err != nil {
+		return 0, nil, problem.New(http.StatusInternalServerError, "failed to list topic recipients")
+	}
+	request, hasRequest := idempotencyFromContext(ctx)
+	status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notifications", "failed to commit notifications", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		batchID, err := newBatchID()
+		if err != nil {
+			return 0, nil, err
+		}
+		notifications := make([]store.Notification, 0, len(recipients))
+		for _, recipient := range recipients {
+			notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, recipient, body, validated, batchID, actor.AdminKeyID)
+			if err != nil {
+				return 0, nil, err
+			}
+			notifications = append(notifications, notification)
+		}
+		responseBytes, err := encode(slug, body.Channels, batchID, notifications)
+		return http.StatusAccepted, responseBytes, err
+	})
+	if problemResponse != nil {
+		return 0, nil, problemResponse
+	}
+	return status, rawBody, nil
 }
 
 func registerNotificationHandlers(api huma.API, deps RouterDeps) {
@@ -327,24 +418,11 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		if err != nil {
 			return nil, err
 		}
-		validated, err := validateSendRequest(ctx, deps, projectID, input.Body, true)
-		if err != nil {
-			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
-				return nil, problemResponse
-			}
-			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
-		}
-		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notification", "failed to commit notification", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
-			notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, validated.Subscriber, input.Body, validated)
-			if err != nil {
-				return 0, nil, err
-			}
-			responseBytes, err := json.Marshal(notificationToResponse(notification))
-			return http.StatusAccepted, responseBytes, err
+		status, rawBody, err := sendSubscriberNotification(ctx, deps, projectID, sendActor{}, input.Body, func(notification store.Notification, _ string) ([]byte, error) {
+			return json.Marshal(notificationToResponse(notification))
 		})
-		if problemResponse != nil {
-			return nil, problemResponse
+		if err != nil {
+			return nil, sendProblem(err, "failed to validate send request")
 		}
 		var response NotificationResponse
 		if err := json.Unmarshal(rawBody, &response); err != nil {
@@ -364,47 +442,23 @@ func registerNotificationHandlers(api huma.API, deps RouterDeps) {
 		if err != nil {
 			return nil, err
 		}
-		topic, err := deps.Queries.GetTopicBySlug(ctx, store.GetTopicBySlugParams{ProjectID: projectID, Slug: input.Slug})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, problem.New(http.StatusNotFound, "topic not found")
-		}
-		if err != nil {
-			return nil, problem.New(http.StatusInternalServerError, "failed to get topic")
-		}
-		validated, err := validateSendRequest(ctx, deps, projectID, input.Body, false)
-		if err != nil {
-			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
-				return nil, problemResponse
-			}
-			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
-		}
-		recipients, err := deps.Queries.ListTopicRecipients(ctx, store.ListTopicRecipientsParams{ProjectID: projectID, TopicID: topic.ID})
-		if err != nil {
-			return nil, problem.New(http.StatusInternalServerError, "failed to list topic recipients")
-		}
-		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create notifications", "failed to commit notifications", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		status, rawBody, err := sendTopicNotification(ctx, deps, projectID, sendActor{}, input.Slug, input.Body, func(topicSlug string, channels []string, _ pgtype.UUID, notifications []store.Notification) ([]byte, error) {
 			response := TopicsSendResponse{
-				TopicSlug:       input.Slug,
-				Channels:        append([]string(nil), input.Body.Channels...),
-				NotificationIDs: []string{},
+				TopicSlug:       topicSlug,
+				Channels:        append([]string(nil), channels...),
+				NotificationIDs: make([]string, 0, len(notifications)),
+				SubscriberCount: len(notifications),
 			}
 			if response.Channels == nil {
 				response.Channels = []string{}
 			}
-			for _, recipient := range recipients {
-				notification, err := createNotificationInTx(ctx, deps, txQueries, tx, projectID, recipient, input.Body, validated)
-				if err != nil {
-					return 0, nil, err
-				}
+			for _, notification := range notifications {
 				response.NotificationIDs = append(response.NotificationIDs, notification.ID.String())
 			}
-			response.SubscriberCount = len(response.NotificationIDs)
-			responseBytes, err := json.Marshal(response)
-			return http.StatusAccepted, responseBytes, err
+			return json.Marshal(response)
 		})
-		if problemResponse != nil {
-			return nil, problemResponse
+		if err != nil {
+			return nil, sendProblem(err, "failed to validate send request")
 		}
 		var replayed TopicsSendResponse
 		if err := json.Unmarshal(rawBody, &replayed); err != nil {

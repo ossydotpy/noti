@@ -49,7 +49,7 @@ func newAdminCreateCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Name for the admin key, per person or device")
-	cmd.Flags().StringVar(&scope, "scope", controlplane.AdminScopeFull, "Admin scope: read or full")
+	cmd.Flags().StringVar(&scope, "scope", controlplane.AdminScopeFull, "Admin scope: read, send, or full")
 	cmd.Flags().IntVar(&expiresInDays, "expires-in-days", 0, "Expire the key after this many days; when omitted the key does not expire")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
@@ -90,8 +90,8 @@ func runAdminCreate(cmd *cobra.Command, name string, scope string, expiresInDays
 	if name == "" {
 		return fmt.Errorf("--name is required")
 	}
-	if scope != controlplane.AdminScopeRead && scope != controlplane.AdminScopeFull {
-		return fmt.Errorf("invalid --scope %q: must be read or full", scope)
+	if scope != controlplane.AdminScopeRead && scope != controlplane.AdminScopeSend && scope != controlplane.AdminScopeFull {
+		return fmt.Errorf("invalid --scope %q: must be read, send, or full", scope)
 	}
 	if cmd.Flags().Changed("expires-in-days") && expiresInDays <= 0 {
 		return fmt.Errorf("--expires-in-days must be greater than 0, got %d", expiresInDays)

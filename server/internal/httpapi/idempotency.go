@@ -51,6 +51,19 @@ func isSendPath(method string, path string) bool {
 	return strings.HasPrefix(path, "/api/v1/topics/") && strings.HasSuffix(path, "/send")
 }
 
+func isAdminSendPath(method string, path string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	if !strings.HasPrefix(path, "/api/v1/admin/projects/") {
+		return false
+	}
+	if strings.HasSuffix(path, "/notifications/send") || strings.HasSuffix(path, "/broadcasts") {
+		return true
+	}
+	return strings.Contains(path, "/topics/") && strings.HasSuffix(path, "/send")
+}
+
 func computeRequestHash(method string, path string, body []byte) string {
 	sum := sha256.Sum256([]byte(method + path + string(body)))
 	return hex.EncodeToString(sum[:])
@@ -149,6 +162,25 @@ func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.
 		return status, responseBytes, nil
 	}
 	return 0, nil, problem.NewWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
+}
+
+func adminIdempotencyMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isAdminSendPath(r.Method, r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			problem.Write(w, http.StatusBadRequest, "failed to read request body")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		hash := computeRequestHash(r.Method, r.URL.Path, body)
+		ctx := context.WithValue(r.Context(), idempotencyKeyContextKey, idempotencyRequest{Key: key, Hash: hash, RawBody: body})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handler {

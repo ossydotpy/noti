@@ -376,6 +376,28 @@ func normalizedRateLimits(limits RateLimits) RateLimits {
 	return limits
 }
 
+func adminSendRateLimitMiddleware(bucket *ratelimit.Bucket) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isAdminSendPath(r.Method, r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			identity, ok := adminIdentityFromContext(r.Context())
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			allowed, retryAfter := bucket.Allow("admin:" + identity.KeyID.String())
+			if !allowed {
+				writeRateLimited(w, retryAfter)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func sendRateLimitMiddleware(bucket *ratelimit.Bucket) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -544,11 +566,25 @@ func NewRouter(deps RouterDeps) http.Handler {
 		adminAuthenticated(r)
 		adminSessionGroup = r
 	})
-	var adminGroup chi.Router
+	adminSendBucket := ratelimit.NewBucket(limits.SendPerMin)
+	var adminConfigGroup chi.Router
 	router.Group(func(r chi.Router) {
 		adminAuthenticated(r)
 		r.Use(adminScopeMiddleware)
-		adminGroup = r
+		adminConfigGroup = r
+	})
+	var adminReadGroup chi.Router
+	router.Group(func(r chi.Router) {
+		adminAuthenticated(r)
+		adminReadGroup = r
+	})
+	var adminSendGroup chi.Router
+	router.Group(func(r chi.Router) {
+		adminAuthenticated(r)
+		r.Use(adminSendScopeMiddleware)
+		r.Use(adminSendRateLimitMiddleware(adminSendBucket))
+		r.Use(adminIdempotencyMiddleware)
+		adminSendGroup = r
 	})
 
 	uiHandler := adminui.Handler()
@@ -574,10 +610,13 @@ func NewRouter(deps RouterDeps) http.Handler {
 	publicAPI := humachi.New(router, publicConfig)
 	api := humachi.New(protected, protectedConfig)
 	satAPI := humachi.New(satGroup, satConfig)
-	adminAPI := humachi.New(adminGroup, adminConfig)
+	adminConfigAPI := humachi.New(adminConfigGroup, adminConfig)
+	adminReadAPI := humachi.New(adminReadGroup, adminConfig)
+	adminSendAPI := humachi.New(adminSendGroup, adminConfig)
 	adminSessionAPI := humachi.New(adminSessionGroup, adminConfig)
 	registerAdminSessionHandlers(publicAPI, adminSessionAPI, deps, sessionService)
-	registerAdminResourceHandlers(adminAPI, deps)
+	registerAdminResourceHandlers(adminConfigAPI, deps)
+	registerAdminSendingHandlers(adminSendAPI, adminReadAPI, deps)
 	registerSubscriberHandlers(api, deps)
 	registerDeviceHandlers(api, deps)
 	registerNotificationHandlers(api, deps)

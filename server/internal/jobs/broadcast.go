@@ -280,5 +280,7 @@ func broadcastNotificationInput(broadcast store.Broadcast) (CreateNotificationIn
 		},
 		InApp:       inApp,
 		BroadcastID: broadcast.ID,
+		BatchID:     broadcast.ID,
+		AdminKeyID:  broadcast.AdminKeyID,
 	}, nil
 }

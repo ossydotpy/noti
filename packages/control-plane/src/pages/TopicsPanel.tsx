@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { createTopic, listTopics, updateTopic, type Topic } from "../api/client";
 import { Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextInput } from "../components/ui";
 
-export function TopicsPanel({ slug }: { slug: string }) {
+export function TopicsPanel({ slug, canConfigure = true }: { slug: string; canConfigure?: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [topicSlug, setTopicSlug] = useState("");
@@ -58,7 +58,7 @@ export function TopicsPanel({ slug }: { slug: string }) {
         <MutedText className="mt-1">Topics let people choose which kinds of messages they want to receive.</MutedText>
       </div>
       <ErrorBanner message={error} />
-      <Card className="p-4">
+      {canConfigure ? <Card className="p-4">
         <PanelTitle>Add a topic</PanelTitle>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -76,7 +76,7 @@ export function TopicsPanel({ slug }: { slug: string }) {
             {create.isPending ? "Adding..." : "Add topic"}
           </Button>
         </form>
-      </Card>
+      </Card> : null}
       {topics.isLoading ? <MutedText>Loading topics...</MutedText> : null}
       {topics.error ? <ErrorBanner message={errorMessage(topics.error)} /> : null}
       <div className="space-y-3">
@@ -115,15 +115,17 @@ export function TopicsPanel({ slug }: { slug: string }) {
                   <div className="mt-1 font-mono text-xs text-muted-foreground">{topic.slug}</div>
                   {topic.description ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{topic.description}</p> : null}
                 </div>
-                <Button
-                  onClick={() => {
-                    setEditing(topic);
-                    setEditName(topic.name);
-                    setEditDescription(topic.description ?? "");
-                  }}
-                >
-                  Edit
-                </Button>
+                {canConfigure ? (
+                  <Button
+                    onClick={() => {
+                      setEditing(topic);
+                      setEditName(topic.name);
+                      setEditDescription(topic.description ?? "");
+                    }}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
               </div>
             </Card>
           ),

@@ -11,6 +11,27 @@ WHERE ts.project_id = sqlc.arg(project_id)
   AND s.is_active
 ORDER BY s.created_at ASC, s.id ASC;
 
+-- name: CountTopicAudience :one
+SELECT count(*)::int AS count FROM topic_subscriptions ts
+JOIN subscribers s ON s.id = ts.subscriber_id AND s.project_id = ts.project_id
+WHERE ts.project_id = sqlc.arg(project_id)
+  AND ts.topic_id = sqlc.arg(topic_id)
+  AND ts.unsubscribed_at IS NULL
+  AND s.is_active;
+
+-- name: CountTopicRecipients :one
+SELECT count(*)::int AS count FROM topic_subscriptions ts
+JOIN subscribers s ON s.id = ts.subscriber_id AND s.project_id = ts.project_id
+WHERE ts.project_id = sqlc.arg(project_id)
+  AND ts.topic_id = sqlc.arg(topic_id)
+  AND ts.unsubscribed_at IS NULL
+  AND s.is_active
+  AND (
+    sqlc.arg(has_in_app)::boolean
+    OR (sqlc.arg(has_sms)::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
+    OR (sqlc.arg(has_push)::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
+  );
+
 -- name: ListSubscriberTopics :many
 SELECT t.* FROM topics t
 JOIN topic_subscriptions ts ON ts.topic_id = t.id AND ts.project_id = t.project_id

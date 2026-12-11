@@ -454,6 +454,66 @@ async function main() {
         assert(detail !== null, "admin-flow notification detail was never fetched");
         assertEqual(detail.status, "completed", "admin-flow notification status");
         assertEqual(detail.body, "Hello E2E", "admin-flow notification rendered body");
+        const previewResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/send/preview`, { method: "POST", headers: templateHeaders, body: JSON.stringify({ audience: { type: "subscriber", subscriber_external_id: "e2e-user" }, channels: ["in_app"] }) });
+        assertEqual(previewResponse.status, 200, "admin send preview status");
+        const previewJson = await previewResponse.json();
+        assertEqual(previewJson.audience_count, 1, "admin send preview audience count");
+        const adminSendHeaders = { ...templateHeaders, "Idempotency-Key": "e2e-admin-send-1" };
+        const adminSendBody = JSON.stringify({ subscriber_external_id: "e2e-user", channels: ["in_app"], content: { title: "Admin send", body: "From the control plane" } });
+        const adminSendResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/notifications/send`, { method: "POST", headers: adminSendHeaders, body: adminSendBody });
+        assertEqual(adminSendResponse.status, 202, "admin subscriber send status");
+        const adminSendText = await adminSendResponse.text();
+        const adminSent = JSON.parse(adminSendText);
+        assertEqual(adminSent.admin_key_name, "e2e-admin", "admin subscriber send admin key name");
+        assertEqual(adminSent.subscriber_external_id, "e2e-user", "admin subscriber send external id");
+        assert(typeof adminSent.batch_id === "string" && adminSent.batch_id.length > 0, `admin subscriber send batch id empty: ${adminSendText}`);
+        const adminReplay = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/notifications/send`, { method: "POST", headers: adminSendHeaders, body: adminSendBody });
+        assertEqual(adminReplay.status, 202, "admin subscriber send replay status");
+        assertEqual(await adminReplay.text(), adminSendText, "admin subscriber send replay body");
+        let adminDetail = null;
+        const adminDeadline = Date.now() + 30000;
+        while (Date.now() < adminDeadline) {
+          const notifyResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/notifications/${adminSent.id}`, { headers: { Cookie: adminCookie } });
+          adminDetail = await notifyResponse.json();
+          if (adminDetail.status === "completed") {
+            break;
+          }
+          await sleep(250);
+        }
+        assert(adminDetail !== null, "admin notification detail was never fetched");
+        assertEqual(adminDetail.status, "completed", "admin notification detail status");
+        assertEqual(adminDetail.delivery_summary.delivered, 1, "admin notification delivered count");
+        const activityResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/notifications?batch_id=${encodeURIComponent(adminSent.batch_id)}`, { headers: { Cookie: adminCookie } });
+        assertEqual(activityResponse.status, 200, "admin activity list status");
+        const activityText = await activityResponse.text();
+        const activity = JSON.parse(activityText);
+        assert(activity.data.length === 1, `admin activity batch rows: expected 1, got ${activity.data.length}`);
+        assertEqual(activity.data[0].id, adminSent.id, "admin activity batch notification id");
+        assertEqual(activity.data[0].admin_key_name, "e2e-admin", "admin activity actor");
+        assert(!activityText.includes("e2e@example.com"), `admin activity leaks subscriber email: ${activityText}`);
+        const emptyTopicResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/topics/announcements/send`, { method: "POST", headers: { ...adminSendHeaders, "Idempotency-Key": "e2e-empty-topic-1" }, body: JSON.stringify({ channels: ["in_app"], content: { body: "Empty topic" } }) });
+        assertEqual(emptyTopicResponse.status, 202, "admin empty topic send status");
+        const emptyTopicJson = await emptyTopicResponse.json();
+        assertEqual(emptyTopicJson.subscriber_count, 0, "admin empty topic subscriber count");
+        const emptyBatchResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/notifications/batches/${encodeURIComponent(emptyTopicJson.batch_id)}`, { headers: { Cookie: adminCookie } });
+        assertEqual(emptyBatchResponse.status, 404, "admin empty topic batch status");
+        const broadcastResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/broadcasts`, { method: "POST", headers: { ...adminSendHeaders, "Idempotency-Key": "e2e-broadcast-1" }, body: JSON.stringify({ audience: { type: "all" }, channels: ["in_app"], content: { title: "Everyone", body: "E2E broadcast" } }) });
+        assertEqual(broadcastResponse.status, 202, "admin broadcast create status");
+        const broadcastJson = await broadcastResponse.json();
+        assert(broadcastJson.subscriber_count >= 1, `admin broadcast subscriber count: ${JSON.stringify(broadcastJson)}`);
+        let broadcastDetail = null;
+        const broadcastDeadline = Date.now() + 30000;
+        while (Date.now() < broadcastDeadline) {
+          const broadcastDetailResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/broadcasts/${broadcastJson.id}`, { headers: { Cookie: adminCookie } });
+          broadcastDetail = await broadcastDetailResponse.json();
+          if (broadcastDetail.status === "completed") {
+            break;
+          }
+          await sleep(250);
+        }
+        assert(broadcastDetail !== null, "admin broadcast detail was never fetched");
+        assertEqual(broadcastDetail.status, "completed", "admin broadcast status");
+        assertEqual(broadcastDetail.admin_key_name, "e2e-admin", "admin broadcast actor");
         const healthResponse = await fetch(`${baseUrl}/api/v1/admin/instance/health`, { headers: { Authorization: `Bearer ${adminKey}` } });
         assertEqual(healthResponse.status, 200, "admin instance health status");
         const healthJson = await healthResponse.json();

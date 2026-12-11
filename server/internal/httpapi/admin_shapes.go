@@ -10,7 +10,7 @@ import (
 type SessionResponse struct {
 	Name      string    `json:"name"`
 	Prefix    string    `json:"prefix"`
-	Scope     string    `json:"scope" enum:"read,full"`
+	Scope     string    `json:"scope" enum:"read,send,full"`
 	ExpiresAt time.Time `json:"expires_at"`
 	CSRFToken string    `json:"csrf_token"`
 }
@@ -18,7 +18,7 @@ type SessionResponse struct {
 type WhoamiResponse struct {
 	Name      string     `json:"name"`
 	Prefix    string     `json:"prefix"`
-	Scope     string     `json:"scope" enum:"read,full"`
+	Scope     string     `json:"scope" enum:"read,send,full"`
 	ExpiresAt *time.Time `json:"expires_at"`
 	CSRFToken *string    `json:"csrf_token,omitempty"`
 }
@@ -82,6 +82,70 @@ type ProjectAPIKeyResponse struct {
 type CreateProjectAPIKeyResponse struct {
 	ProjectAPIKeyResponse
 	APIKey string `json:"api_key"`
+}
+
+type AdminNotificationResponse struct {
+	NotificationResponse
+	SubscriberExternalID string  `json:"subscriber_external_id"`
+	BatchID              string  `json:"batch_id"`
+	AdminKeyName         *string `json:"admin_key_name"`
+}
+
+type AdminNotificationDetailResponse struct {
+	AdminNotificationResponse
+	DeliverySummary DeliverySummaryResponse `json:"delivery_summary"`
+	Deliveries      []DeliveryResponse      `json:"deliveries"`
+}
+
+type AdminTopicsSendResponse struct {
+	TopicSlug       string   `json:"topic_slug"`
+	Channels        []string `json:"channels" enum:"push,sms,in_app"`
+	SubscriberCount int      `json:"subscriber_count"`
+	NotificationIDs []string `json:"notification_ids"`
+	BatchID         string   `json:"batch_id"`
+}
+
+type AdminBroadcastResponse struct {
+	BroadcastResponse
+	AdminKeyName *string `json:"admin_key_name"`
+}
+
+type NotificationBatchResponse struct {
+	BatchID         string                  `json:"batch_id"`
+	FirstCreatedAt  time.Time               `json:"first_created_at"`
+	LastCreatedAt   time.Time               `json:"last_created_at"`
+	Total           int                     `json:"total"`
+	StatusCounts    map[string]int          `json:"status_counts"`
+	DeliverySummary DeliverySummaryResponse `json:"delivery_summary"`
+}
+
+type AdminSendAudience struct {
+	Type                 string  `json:"type" enum:"subscriber,topic,all"`
+	SubscriberExternalID *string `json:"subscriber_external_id,omitempty"`
+	TopicSlug            *string `json:"topic_slug,omitempty"`
+}
+
+type AdminSendPreviewBody struct {
+	Audience AdminSendAudience `json:"audience"`
+	Channels []string          `json:"channels" enum:"push,sms,in_app"`
+}
+
+type AdminChannelReadiness struct {
+	Channel        string `json:"channel" enum:"push,sms,in_app"`
+	Configured     bool   `json:"configured"`
+	RecipientCount int    `json:"recipient_count"`
+}
+
+type AdminSubscriberReachability struct {
+	Exists        bool `json:"exists"`
+	HasPushDevice bool `json:"has_push_device"`
+	HasPhone      bool `json:"has_phone"`
+}
+
+type AdminSendPreviewResponse struct {
+	AudienceCount int                          `json:"audience_count"`
+	Channels      []AdminChannelReadiness      `json:"channels"`
+	Subscriber    *AdminSubscriberReachability `json:"subscriber,omitempty"`
 }
 
 type ProviderTestSendResponse struct {

@@ -92,6 +92,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/projects/{slug}/broadcasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List broadcasts in a project */
+        get: operations["adminListBroadcasts"];
+        put?: never;
+        /** Broadcast a notification to all subscribers */
+        post: operations["adminCreateBroadcast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/broadcasts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a broadcast */
+        get: operations["adminGetBroadcast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/broadcasts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a broadcast */
+        post: operations["adminCancelBroadcast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List notifications in a project */
+        get: operations["adminListNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/notifications/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a notification batch summary */
+        get: operations["adminGetNotificationBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/notifications/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a notification to one subscriber */
+        post: operations["adminSendNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a notification with redacted deliveries */
+        get: operations["adminGetNotification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/projects/{slug}/providers": {
         parameters: {
             query?: never;
@@ -139,6 +259,23 @@ export interface paths {
         put?: never;
         /** Send a test message through a provider */
         post: operations["testSendAdminProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/send/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview a send audience and channel reach */
+        post: operations["adminSendPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -213,6 +350,23 @@ export interface paths {
         head?: never;
         /** Update a topic in a project */
         patch: operations["updateAdminTopic"];
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{slug}/topics/{topic}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a notification to a topic */
+        post: operations["adminSendTopicNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/provider-types": {
@@ -612,6 +766,145 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdminBroadcastListBody: {
+            data: components["schemas"]["AdminBroadcastResponse"][] | null;
+            next_cursor: string | null;
+        };
+        AdminBroadcastResponse: {
+            admin_key_name: string | null;
+            audience_type: string;
+            channels: ("push" | "sms" | "in_app")[] | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            /** Format: int32 */
+            notifications_created: number;
+            /** @enum {string} */
+            priority: "high" | "normal";
+            project_id: string;
+            /** Format: date-time */
+            scheduled_at: string | null;
+            /** @enum {string} */
+            status: "pending" | "fanning_out" | "completed" | "failed" | "cancelled";
+            /** Format: int32 */
+            subscriber_count: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminChannelReadiness: {
+            /** @enum {string} */
+            channel: "push" | "sms" | "in_app";
+            configured: boolean;
+            /** Format: int64 */
+            recipient_count: number;
+        };
+        AdminNotificationDetailResponse: {
+            admin_key_name: string | null;
+            batch_id: string;
+            body: string | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            data_payload: {
+                [key: string]: unknown;
+            };
+            deliveries: components["schemas"]["DeliveryResponse"][] | null;
+            /** Format: int32 */
+            delivery_count: number;
+            delivery_summary: components["schemas"]["DeliverySummaryResponse"];
+            /** Format: int32 */
+            failure_count: number;
+            fallback_to_sms: boolean;
+            id: string;
+            image_url: string | null;
+            /** @enum {string} */
+            priority: "high" | "normal";
+            project_id: string;
+            /** Format: date-time */
+            scheduled_at: string | null;
+            /** @enum {string} */
+            status: "scheduled" | "pending" | "processing" | "completed" | "failed";
+            subscriber_external_id: string;
+            subscriber_id: string;
+            /** Format: int32 */
+            success_count: number;
+            template_id: string | null;
+            title: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminNotificationListBody: {
+            data: components["schemas"]["AdminNotificationResponse"][] | null;
+            next_cursor: string | null;
+        };
+        AdminNotificationResponse: {
+            admin_key_name: string | null;
+            batch_id: string;
+            body: string | null;
+            channels: ("push" | "sms" | "in_app")[] | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            data_payload: {
+                [key: string]: unknown;
+            };
+            /** Format: int32 */
+            delivery_count: number;
+            /** Format: int32 */
+            failure_count: number;
+            fallback_to_sms: boolean;
+            id: string;
+            image_url: string | null;
+            /** @enum {string} */
+            priority: "high" | "normal";
+            project_id: string;
+            /** Format: date-time */
+            scheduled_at: string | null;
+            /** @enum {string} */
+            status: "scheduled" | "pending" | "processing" | "completed" | "failed";
+            subscriber_external_id: string;
+            subscriber_id: string;
+            /** Format: int32 */
+            success_count: number;
+            template_id: string | null;
+            title: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AdminSendAudience: {
+            subscriber_external_id?: string;
+            topic_slug?: string;
+            /** @enum {string} */
+            type: "subscriber" | "topic" | "all";
+        };
+        AdminSendPreviewBody: {
+            audience: components["schemas"]["AdminSendAudience"];
+            channels: ("push" | "sms" | "in_app")[] | null;
+        };
+        AdminSendPreviewResponse: {
+            /** Format: int64 */
+            audience_count: number;
+            channels: components["schemas"]["AdminChannelReadiness"][] | null;
+            subscriber?: components["schemas"]["AdminSubscriberReachability"];
+        };
+        AdminSubscriberReachability: {
+            exists: boolean;
+            has_phone: boolean;
+            has_push_device: boolean;
+        };
+        AdminTopicsSendResponse: {
+            batch_id: string;
+            channels: ("push" | "sms" | "in_app")[] | null;
+            notification_ids: string[] | null;
+            /** Format: int64 */
+            subscriber_count: number;
+            topic_slug: string;
+        };
         BroadcastAudienceInput: {
             type?: string;
         };
@@ -821,6 +1114,19 @@ export interface components {
         LoginInputBody: {
             api_key: string;
         };
+        NotificationBatchResponse: {
+            batch_id: string;
+            delivery_summary: components["schemas"]["DeliverySummaryResponse"];
+            /** Format: date-time */
+            first_created_at: string;
+            /** Format: date-time */
+            last_created_at: string;
+            status_counts: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            total: number;
+        };
         NotificationDetailResponse: {
             body: string | null;
             channels: ("push" | "sms" | "in_app")[] | null;
@@ -1027,7 +1333,7 @@ export interface components {
             name: string;
             prefix: string;
             /** @enum {string} */
-            scope: "read" | "full";
+            scope: "read" | "send" | "full";
         };
         SessionResponseBody: {
             access_token: string;
@@ -1213,7 +1519,7 @@ export interface components {
             name: string;
             prefix: string;
             /** @enum {string} */
-            scope: "read" | "full";
+            scope: "read" | "send" | "full";
         };
     };
     responses: never;
@@ -1477,6 +1783,275 @@ export interface operations {
             };
         };
     };
+    adminListBroadcasts: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBroadcastListBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminCreateBroadcast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BroadcastRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminGetBroadcast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminCancelBroadcast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBroadcastResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminListNotifications: {
+        parameters: {
+            query?: {
+                limit?: string;
+                cursor?: string;
+                status?: string;
+                channel?: string;
+                batch_id?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationListBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminGetNotificationBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationBatchResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminSendNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminGetNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNotificationDetailResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listAdminProviders: {
         parameters: {
             query?: never;
@@ -1635,6 +2210,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderTestSendResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminSendPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminSendPreviewBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSendPreviewResponse"];
                 };
             };
             /** @description Error */
@@ -1836,6 +2446,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminSendTopicNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                topic: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTopicsSendResponse"];
                 };
             };
             /** @description Error */
