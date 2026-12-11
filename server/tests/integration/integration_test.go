@@ -49,6 +49,7 @@ const welcomeTemplateID = "11111111-1111-1111-1111-111111111111"
 const smsOnlyTemplateID = "22222222-2222-2222-2222-222222222222"
 const validationWelcomeTemplateID = "33333333-3333-3333-3333-333333333333"
 const validationSMSOnlyTemplateID = "44444444-4444-4444-4444-444444444444"
+const defaultsTemplateID = "77777777-7777-7777-7777-777777777777"
 const testSATSecret = "test-sat-secret-integration-only"
 
 func TestIntegration(t *testing.T) {
@@ -95,6 +96,7 @@ func TestIntegration(t *testing.T) {
 	insertProvider(t, pool, keys.projectID, "fake-sms", "main-sms", "sms", `{}`, `{}`)
 	insertTemplate(t, pool, keys.projectID, welcomeTemplateID, "welcome", "*", `{"title":"Hi {{subscriber.first_name}}","body":"Welcome {{user.name}}","data_payload":{"deep":{"greet":"Hello {{user.name}}"}},"image_url":"https://example.com/welcome.png"}`)
 	insertTemplate(t, pool, keys.projectID, smsOnlyTemplateID, "sms-only", "sms", `{"title":"SMS title","body":"SMS body"}`)
+	insertTemplateWithVariables(t, pool, keys.projectID, defaultsTemplateID, "defaults", "*", `{"title":"Hi {{user.name}}","body":"{{note}} | {{user.name}} | {{user.tier}}","data_payload":{"greeting":"Hello {{user.name}}"}}`, `{"note":"saved","user":{"name":"Ada","tier":"gold"},"tags":["a","b"]}`)
 
 	runHealthAndAuth(t, client, server, deadServer, keys, pool, queries)
 	sub1ID := runSubscribers(t, client, server, pool, queries, keys, otherKey, listProjectID, listKey)
@@ -226,11 +228,16 @@ func insertProvider(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, pro
 
 func insertTemplate(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, id string, name string, channel string, content string) {
 	t.Helper()
+	insertTemplateWithVariables(t, pool, projectID, id, name, channel, content, "{}")
+}
+
+func insertTemplateWithVariables(t *testing.T, pool *pgxpool.Pool, projectID pgtype.UUID, id string, name string, channel string, content string, variables string) {
+	t.Helper()
 	templateID, valid := parseTestUUID(id)
 	if !valid {
 		t.Fatalf("parse template id %s", id)
 	}
-	if _, err := pool.Exec(context.Background(), "INSERT INTO templates (id, project_id, name, channel, content, variables, version) VALUES ($1, $2, $3, $4, $5::jsonb, '{}'::jsonb, 1)", templateID, projectID, name, channel, content); err != nil {
+	if _, err := pool.Exec(context.Background(), "INSERT INTO templates (id, project_id, name, channel, content, variables, version) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, 1)", templateID, projectID, name, channel, content, variables); err != nil {
 		t.Fatalf("insert template %s: %v", name, err)
 	}
 }

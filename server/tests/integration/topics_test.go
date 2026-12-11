@@ -1,4 +1,5 @@
 // topics send creates one pending notification per active recipient with jobs enqueued
+// topics send uses stored template defaults
 // topics send with an unknown slug returns 404
 // topics send with zero recipients returns 202 with empty notification_ids and replays byte-identically
 // subscriber topics list returns subscribed topics with is_subscribed true
@@ -75,6 +76,32 @@ func runTopicSend(t *testing.T, client *http.Client, server *httptest.Server, po
 			if jobs := countRiverJobsForNotification(t, pool, notificationID); jobs != 1 {
 				t.Fatalf("topics notification %s river jobs: got %d, want 1", notificationID, jobs)
 			}
+		}
+	})
+
+	t.Run("topics send uses stored template defaults", func(t *testing.T) {
+		subscriberID := createSubscriberViaAPI(t, client, server.URL, keys.valid, `{"external_id":"topic-defaults","first_name":"Ann"}`)
+		topicID := insertTopic(t, pool, keys.projectID, "defaults-topic")
+		insertSubscription(t, pool, keys.projectID, topicID, subscriberID, false)
+		status, _, body := doRequest(t, client, http.MethodPost, server.URL+"/api/v1/topics/defaults-topic/send", keys.valid, []byte(`{"channels":["push"],"template_name":"defaults"}`), nil)
+		if status != http.StatusAccepted {
+			t.Fatalf("topics defaults send: got status %d (%s)", status, body)
+		}
+		ids, ok := decodeObject(t, body)["notification_ids"].([]any)
+		if !ok || len(ids) != 1 {
+			t.Fatalf("topics defaults notification_ids: %v", decodeObject(t, body)["notification_ids"])
+		}
+		notificationID, ok := ids[0].(string)
+		if !ok {
+			t.Fatalf("topics defaults notification_id type %T", ids[0])
+		}
+		status, _, body = doRequest(t, client, http.MethodGet, server.URL+"/api/v1/notifications/"+notificationID, keys.valid, nil, nil)
+		if status != http.StatusOK {
+			t.Fatalf("topics defaults notification GET: got status %d (%s)", status, body)
+		}
+		fetched := decodeObject(t, body)
+		if fetched["title"] != "Hi Ada" || fetched["body"] != "saved | Ada | gold" {
+			t.Fatalf("topics defaults rendered: %v", fetched)
 		}
 	})
 

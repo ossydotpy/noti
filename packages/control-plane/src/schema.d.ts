@@ -630,6 +630,7 @@ export interface components {
             scheduled_at?: string;
             template_id?: string;
             template_name?: string;
+            /** @description Per-key overrides of the template's stored variables. */
             template_variables?: {
                 [key: string]: unknown;
             };
@@ -972,6 +973,7 @@ export interface components {
                 [key: string]: unknown;
             };
             description?: string;
+            /** @description Default values used when a send omits a key in template_variables. */
             variables?: {
                 [key: string]: unknown;
             };
@@ -1013,6 +1015,7 @@ export interface components {
             subscriber_external_id?: string;
             template_id?: string;
             template_name?: string;
+            /** @description Per-key overrides of the template's stored variables. */
             template_variables?: {
                 [key: string]: unknown;
             };
@@ -1154,6 +1157,7 @@ export interface components {
             project_id: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description Default values used when a send omits a key in template_variables. */
             variables: {
                 [key: string]: unknown;
             };

@@ -1,8 +1,8 @@
-// a custom blank adds one example field and fills the preview
-// subscriber details fill the preview without asking for an example value
-// a blank that only appears in app data gets no example field
-// saving sends the example values as the template variables
-// removing a blank drops the example value it carried
+// a custom blank adds one default field and fills the preview
+// subscriber details fill the preview without asking for a default value
+// a blank that only appears in app data gets no default field
+// saving sends the default values as the template variables
+// removing a blank drops the default value it carried
 // malformed app data shows a readable error and does not save
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -41,7 +41,7 @@ describe("TemplatesPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("adds one example field for a custom blank and fills the preview", () => {
+  it("adds one default field for a custom blank and fills the preview", () => {
     openComposer();
     fireEvent.change(screen.getByLabelText("Message"), {
       target: { value: "Hi {{subscriber.first_name}}, order {{order_number}} is on its way." },
@@ -52,7 +52,7 @@ describe("TemplatesPanel", () => {
     expect(screen.getByText("Hi Ada, order 1042 is on its way.")).toBeTruthy();
   });
 
-  it("fills subscriber details without asking for an example value", () => {
+  it("fills subscriber details without asking for a default value", () => {
     openComposer();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello {{subscriber.first_name}}." } });
 
@@ -69,7 +69,7 @@ describe("TemplatesPanel", () => {
     expect(screen.queryByLabelText("Pickup code")).toBeNull();
   });
 
-  it("saves the example values as the template variables", async () => {
+  it("saves the default values as the template variables", async () => {
     openComposer();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Order {{order_number}} is on its way." } });
     fireEvent.change(screen.getByLabelText("Order number"), { target: { value: "1042" } });
@@ -81,7 +81,7 @@ describe("TemplatesPanel", () => {
     expect(putTemplate).toHaveBeenCalledWith("acme", "order_shipped", expect.objectContaining({ variables: { order_number: "1042" } }));
   });
 
-  it("drops the example value when its blank leaves the message", async () => {
+  it("drops the default value when its blank leaves the message", async () => {
     vi.mocked(listTemplates).mockResolvedValue([
       {
         id: "template-id",
