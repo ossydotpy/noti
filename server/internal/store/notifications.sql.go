@@ -340,31 +340,7 @@ type GetAdminNotificationByIDParams struct {
 }
 
 type GetAdminNotificationByIDRow struct {
-	ID                   pgtype.UUID
-	ProjectID            pgtype.UUID
-	SubscriberID         pgtype.UUID
-	Channels             []byte
-	Priority             string
-	Status               string
-	FallbackToSms        bool
-	Title                pgtype.Text
-	Body                 pgtype.Text
-	DataPayload          []byte
-	ImageUrl             pgtype.Text
-	ScheduledAt          pgtype.Timestamptz
-	CompletedAt          pgtype.Timestamptz
-	DeliveryCount        int32
-	SuccessCount         int32
-	FailureCount         int32
-	TemplateID           pgtype.UUID
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
-	InAppCategory        pgtype.Text
-	InAppActionUrl       pgtype.Text
-	InAppExpiresAt       pgtype.Timestamptz
-	BroadcastID          pgtype.UUID
-	BatchID              pgtype.UUID
-	AdminKeyID           pgtype.UUID
+	Notification         Notification
 	SubscriberExternalID string
 	AdminKeyName         pgtype.Text
 }
@@ -373,31 +349,31 @@ func (q *Queries) GetAdminNotificationByID(ctx context.Context, arg GetAdminNoti
 	row := q.db.QueryRow(ctx, getAdminNotificationByID, arg.ID, arg.ProjectID)
 	var i GetAdminNotificationByIDRow
 	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.SubscriberID,
-		&i.Channels,
-		&i.Priority,
-		&i.Status,
-		&i.FallbackToSms,
-		&i.Title,
-		&i.Body,
-		&i.DataPayload,
-		&i.ImageUrl,
-		&i.ScheduledAt,
-		&i.CompletedAt,
-		&i.DeliveryCount,
-		&i.SuccessCount,
-		&i.FailureCount,
-		&i.TemplateID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.InAppCategory,
-		&i.InAppActionUrl,
-		&i.InAppExpiresAt,
-		&i.BroadcastID,
-		&i.BatchID,
-		&i.AdminKeyID,
+		&i.Notification.ID,
+		&i.Notification.ProjectID,
+		&i.Notification.SubscriberID,
+		&i.Notification.Channels,
+		&i.Notification.Priority,
+		&i.Notification.Status,
+		&i.Notification.FallbackToSms,
+		&i.Notification.Title,
+		&i.Notification.Body,
+		&i.Notification.DataPayload,
+		&i.Notification.ImageUrl,
+		&i.Notification.ScheduledAt,
+		&i.Notification.CompletedAt,
+		&i.Notification.DeliveryCount,
+		&i.Notification.SuccessCount,
+		&i.Notification.FailureCount,
+		&i.Notification.TemplateID,
+		&i.Notification.CreatedAt,
+		&i.Notification.UpdatedAt,
+		&i.Notification.InAppCategory,
+		&i.Notification.InAppActionUrl,
+		&i.Notification.InAppExpiresAt,
+		&i.Notification.BroadcastID,
+		&i.Notification.BatchID,
+		&i.Notification.AdminKeyID,
 		&i.SubscriberExternalID,
 		&i.AdminKeyName,
 	)
@@ -570,31 +546,7 @@ type ListNotificationsCursorParams struct {
 }
 
 type ListNotificationsCursorRow struct {
-	ID                   pgtype.UUID
-	ProjectID            pgtype.UUID
-	SubscriberID         pgtype.UUID
-	Channels             []byte
-	Priority             string
-	Status               string
-	FallbackToSms        bool
-	Title                pgtype.Text
-	Body                 pgtype.Text
-	DataPayload          []byte
-	ImageUrl             pgtype.Text
-	ScheduledAt          pgtype.Timestamptz
-	CompletedAt          pgtype.Timestamptz
-	DeliveryCount        int32
-	SuccessCount         int32
-	FailureCount         int32
-	TemplateID           pgtype.UUID
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
-	InAppCategory        pgtype.Text
-	InAppActionUrl       pgtype.Text
-	InAppExpiresAt       pgtype.Timestamptz
-	BroadcastID          pgtype.UUID
-	BatchID              pgtype.UUID
-	AdminKeyID           pgtype.UUID
+	Notification         Notification
 	SubscriberExternalID string
 	AdminKeyName         pgtype.Text
 }
@@ -621,31 +573,31 @@ func (q *Queries) ListNotificationsCursor(ctx context.Context, arg ListNotificat
 	for rows.Next() {
 		var i ListNotificationsCursorRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.SubscriberID,
-			&i.Channels,
-			&i.Priority,
-			&i.Status,
-			&i.FallbackToSms,
-			&i.Title,
-			&i.Body,
-			&i.DataPayload,
-			&i.ImageUrl,
-			&i.ScheduledAt,
-			&i.CompletedAt,
-			&i.DeliveryCount,
-			&i.SuccessCount,
-			&i.FailureCount,
-			&i.TemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.InAppCategory,
-			&i.InAppActionUrl,
-			&i.InAppExpiresAt,
-			&i.BroadcastID,
-			&i.BatchID,
-			&i.AdminKeyID,
+			&i.Notification.ID,
+			&i.Notification.ProjectID,
+			&i.Notification.SubscriberID,
+			&i.Notification.Channels,
+			&i.Notification.Priority,
+			&i.Notification.Status,
+			&i.Notification.FallbackToSms,
+			&i.Notification.Title,
+			&i.Notification.Body,
+			&i.Notification.DataPayload,
+			&i.Notification.ImageUrl,
+			&i.Notification.ScheduledAt,
+			&i.Notification.CompletedAt,
+			&i.Notification.DeliveryCount,
+			&i.Notification.SuccessCount,
+			&i.Notification.FailureCount,
+			&i.Notification.TemplateID,
+			&i.Notification.CreatedAt,
+			&i.Notification.UpdatedAt,
+			&i.Notification.InAppCategory,
+			&i.Notification.InAppActionUrl,
+			&i.Notification.InAppExpiresAt,
+			&i.Notification.BroadcastID,
+			&i.Notification.BatchID,
+			&i.Notification.AdminKeyID,
 			&i.SubscriberExternalID,
 			&i.AdminKeyName,
 		); err != nil {

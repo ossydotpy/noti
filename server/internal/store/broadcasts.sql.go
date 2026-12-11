@@ -220,65 +220,40 @@ type GetAdminBroadcastByIDParams struct {
 }
 
 type GetAdminBroadcastByIDRow struct {
-	ID                pgtype.UUID
-	ProjectID         pgtype.UUID
-	AudienceType      string
-	Channels          []byte
-	Priority          string
-	FallbackToSms     bool
-	Title             pgtype.Text
-	Body              pgtype.Text
-	DataPayload       []byte
-	ImageUrl          pgtype.Text
-	TemplateID        pgtype.UUID
-	TemplateVariables []byte
-	ScheduledAt       pgtype.Timestamptz
-	InAppCategory     pgtype.Text
-	InAppActionUrl    pgtype.Text
-	InAppExpiresAt    pgtype.Timestamptz
-	Status            string
-	AudienceCutoffAt  pgtype.Timestamptz
-	ExpectedCount     int32
-	CreatedCount      int32
-	CursorCreatedAt   pgtype.Timestamptz
-	CursorID          pgtype.UUID
-	CompletedAt       pgtype.Timestamptz
-	CreatedAt         pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	AdminKeyID        pgtype.UUID
-	AdminKeyName      pgtype.Text
+	Broadcast    Broadcast
+	AdminKeyName pgtype.Text
 }
 
 func (q *Queries) GetAdminBroadcastByID(ctx context.Context, arg GetAdminBroadcastByIDParams) (GetAdminBroadcastByIDRow, error) {
 	row := q.db.QueryRow(ctx, getAdminBroadcastByID, arg.ID, arg.ProjectID)
 	var i GetAdminBroadcastByIDRow
 	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.AudienceType,
-		&i.Channels,
-		&i.Priority,
-		&i.FallbackToSms,
-		&i.Title,
-		&i.Body,
-		&i.DataPayload,
-		&i.ImageUrl,
-		&i.TemplateID,
-		&i.TemplateVariables,
-		&i.ScheduledAt,
-		&i.InAppCategory,
-		&i.InAppActionUrl,
-		&i.InAppExpiresAt,
-		&i.Status,
-		&i.AudienceCutoffAt,
-		&i.ExpectedCount,
-		&i.CreatedCount,
-		&i.CursorCreatedAt,
-		&i.CursorID,
-		&i.CompletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.AdminKeyID,
+		&i.Broadcast.ID,
+		&i.Broadcast.ProjectID,
+		&i.Broadcast.AudienceType,
+		&i.Broadcast.Channels,
+		&i.Broadcast.Priority,
+		&i.Broadcast.FallbackToSms,
+		&i.Broadcast.Title,
+		&i.Broadcast.Body,
+		&i.Broadcast.DataPayload,
+		&i.Broadcast.ImageUrl,
+		&i.Broadcast.TemplateID,
+		&i.Broadcast.TemplateVariables,
+		&i.Broadcast.ScheduledAt,
+		&i.Broadcast.InAppCategory,
+		&i.Broadcast.InAppActionUrl,
+		&i.Broadcast.InAppExpiresAt,
+		&i.Broadcast.Status,
+		&i.Broadcast.AudienceCutoffAt,
+		&i.Broadcast.ExpectedCount,
+		&i.Broadcast.CreatedCount,
+		&i.Broadcast.CursorCreatedAt,
+		&i.Broadcast.CursorID,
+		&i.Broadcast.CompletedAt,
+		&i.Broadcast.CreatedAt,
+		&i.Broadcast.UpdatedAt,
+		&i.Broadcast.AdminKeyID,
 		&i.AdminKeyName,
 	)
 	return i, err
@@ -392,33 +367,8 @@ type ListAdminBroadcastsCursorParams struct {
 }
 
 type ListAdminBroadcastsCursorRow struct {
-	ID                pgtype.UUID
-	ProjectID         pgtype.UUID
-	AudienceType      string
-	Channels          []byte
-	Priority          string
-	FallbackToSms     bool
-	Title             pgtype.Text
-	Body              pgtype.Text
-	DataPayload       []byte
-	ImageUrl          pgtype.Text
-	TemplateID        pgtype.UUID
-	TemplateVariables []byte
-	ScheduledAt       pgtype.Timestamptz
-	InAppCategory     pgtype.Text
-	InAppActionUrl    pgtype.Text
-	InAppExpiresAt    pgtype.Timestamptz
-	Status            string
-	AudienceCutoffAt  pgtype.Timestamptz
-	ExpectedCount     int32
-	CreatedCount      int32
-	CursorCreatedAt   pgtype.Timestamptz
-	CursorID          pgtype.UUID
-	CompletedAt       pgtype.Timestamptz
-	CreatedAt         pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	AdminKeyID        pgtype.UUID
-	AdminKeyName      pgtype.Text
+	Broadcast    Broadcast
+	AdminKeyName pgtype.Text
 }
 
 func (q *Queries) ListAdminBroadcastsCursor(ctx context.Context, arg ListAdminBroadcastsCursorParams) ([]ListAdminBroadcastsCursorRow, error) {
@@ -437,32 +387,32 @@ func (q *Queries) ListAdminBroadcastsCursor(ctx context.Context, arg ListAdminBr
 	for rows.Next() {
 		var i ListAdminBroadcastsCursorRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.AudienceType,
-			&i.Channels,
-			&i.Priority,
-			&i.FallbackToSms,
-			&i.Title,
-			&i.Body,
-			&i.DataPayload,
-			&i.ImageUrl,
-			&i.TemplateID,
-			&i.TemplateVariables,
-			&i.ScheduledAt,
-			&i.InAppCategory,
-			&i.InAppActionUrl,
-			&i.InAppExpiresAt,
-			&i.Status,
-			&i.AudienceCutoffAt,
-			&i.ExpectedCount,
-			&i.CreatedCount,
-			&i.CursorCreatedAt,
-			&i.CursorID,
-			&i.CompletedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.AdminKeyID,
+			&i.Broadcast.ID,
+			&i.Broadcast.ProjectID,
+			&i.Broadcast.AudienceType,
+			&i.Broadcast.Channels,
+			&i.Broadcast.Priority,
+			&i.Broadcast.FallbackToSms,
+			&i.Broadcast.Title,
+			&i.Broadcast.Body,
+			&i.Broadcast.DataPayload,
+			&i.Broadcast.ImageUrl,
+			&i.Broadcast.TemplateID,
+			&i.Broadcast.TemplateVariables,
+			&i.Broadcast.ScheduledAt,
+			&i.Broadcast.InAppCategory,
+			&i.Broadcast.InAppActionUrl,
+			&i.Broadcast.InAppExpiresAt,
+			&i.Broadcast.Status,
+			&i.Broadcast.AudienceCutoffAt,
+			&i.Broadcast.ExpectedCount,
+			&i.Broadcast.CreatedCount,
+			&i.Broadcast.CursorCreatedAt,
+			&i.Broadcast.CursorID,
+			&i.Broadcast.CompletedAt,
+			&i.Broadcast.CreatedAt,
+			&i.Broadcast.UpdatedAt,
+			&i.Broadcast.AdminKeyID,
 			&i.AdminKeyName,
 		); err != nil {
 			return nil, err

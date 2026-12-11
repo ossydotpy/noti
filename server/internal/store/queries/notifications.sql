@@ -143,7 +143,7 @@ WHERE status = 'failed'
   AND (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id)::uuid);
 
 -- name: ListNotificationsCursor :many
-SELECT n.*, s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+SELECT sqlc.embed(n), s.external_id AS subscriber_external_id, ak.name AS admin_key_name
 FROM notifications n
 JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
 LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id
@@ -156,7 +156,7 @@ ORDER BY n.created_at DESC, n.id DESC
 LIMIT sqlc.arg(limit_count)::int;
 
 -- name: GetAdminNotificationByID :one
-SELECT n.*, s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+SELECT sqlc.embed(n), s.external_id AS subscriber_external_id, ak.name AS admin_key_name
 FROM notifications n
 JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
 LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id

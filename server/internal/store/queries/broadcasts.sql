@@ -125,7 +125,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(limit_count)::int;
 
 -- name: ListAdminBroadcastsCursor :many
-SELECT b.*, ak.name AS admin_key_name
+SELECT sqlc.embed(b), ak.name AS admin_key_name
 FROM broadcasts b
 LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
 WHERE b.project_id = sqlc.arg(project_id)
@@ -134,7 +134,7 @@ ORDER BY b.created_at DESC, b.id DESC
 LIMIT sqlc.arg(limit_count)::int;
 
 -- name: GetAdminBroadcastByID :one
-SELECT b.*, ak.name AS admin_key_name
+SELECT sqlc.embed(b), ak.name AS admin_key_name
 FROM broadcasts b
 LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
 WHERE b.id = sqlc.arg(id) AND b.project_id = sqlc.arg(project_id);
