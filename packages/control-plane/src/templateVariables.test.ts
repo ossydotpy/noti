@@ -2,10 +2,12 @@
 // flattening keeps nested variable paths and turns scalar leaves into text
 // saving fills used blanks, removes cleared ones, and keeps unused variables intact
 // an unchanged number or boolean keeps its type instead of becoming text
-// a blank label uses its last path segment in readable words
+// a saved value the panel cannot edit survives a save untouched
+// a blank label uses its whole path so order.id and coupon.id stay distinct
+// removing a variable path prunes its empty parent objects
 
 import { describe, expect, it } from "vitest";
-import { flattenTemplateVariables, mergeTemplateVariables, templateVariableLabel, templateVariablePaths } from "./templateVariables";
+import { flattenTemplateVariables, mergeTemplateVariables, removeTemplateVariables, templateVariableLabel, templateVariablePaths } from "./templateVariables";
 
 describe("templateVariablePaths", () => {
   it("ignores subscriber fields, repeated blanks, and empty paths", () => {
@@ -46,11 +48,23 @@ describe("mergeTemplateVariables", () => {
       note: "hello",
     });
   });
+
+  it("leaves a saved value the panel cannot edit untouched", () => {
+    expect(mergeTemplateVariables({ tags: ["a"], meta: { k: 1 } }, ["tags", "meta"], {})).toEqual({ tags: ["a"], meta: { k: 1 } });
+  });
 });
 
 describe("templateVariableLabel", () => {
-  it("turns the last path segment into a readable label", () => {
-    expect(templateVariableLabel("order.shipping_date")).toBe("Shipping date");
+  it("uses the whole path so order.id and coupon.id stay distinct", () => {
+    expect(templateVariableLabel("order.id")).toBe("Order id");
+    expect(templateVariableLabel("coupon.id")).toBe("Coupon id");
+    expect(templateVariableLabel("order.shipping_date")).toBe("Order shipping date");
     expect(templateVariableLabel("first-name")).toBe("First name");
+  });
+});
+
+describe("removeTemplateVariables", () => {
+  it("prunes empty parent objects", () => {
+    expect(removeTemplateVariables({ order: { id: "3" }, kept: "yes" }, ["order.id"])).toEqual({ kept: "yes" });
   });
 });

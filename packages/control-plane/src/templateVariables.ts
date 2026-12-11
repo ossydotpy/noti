@@ -28,9 +28,7 @@ export function templateVariablePaths(inputs: string[]): string[] {
 }
 
 export function templateVariableLabel(path: string): string {
-  const segments = segmentsOf(path);
-  const leaf = segments[segments.length - 1] ?? path;
-  const words = leaf.replaceAll("_", " ").replaceAll("-", " ").trim();
+  const words = segmentsOf(path).join(" ").replaceAll("_", " ").replaceAll("-", " ").trim();
   return words === "" ? path : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -101,6 +99,17 @@ function removePath(target: Record<string, unknown>, segments: string[]) {
   }
 }
 
+export function removeTemplateVariables(source: Record<string, unknown>, paths: string[]): Record<string, unknown> {
+  const result = structuredClone(source);
+  for (const path of paths) {
+    const segments = segmentsOf(path);
+    if (segments.length > 0) {
+      removePath(result, segments);
+    }
+  }
+  return result;
+}
+
 export function mergeTemplateVariables(base: Record<string, unknown>, paths: string[], values: Record<string, string>): Record<string, unknown> {
   const merged = structuredClone(base);
   for (const path of paths) {
@@ -108,7 +117,11 @@ export function mergeTemplateVariables(base: Record<string, unknown>, paths: str
     if (segments.length === 0) {
       continue;
     }
-    const value = values[path]?.trim() ?? "";
+    const raw = values[path];
+    if (raw === undefined) {
+      continue;
+    }
+    const value = raw.trim();
     if (value === "") {
       removePath(merged, segments);
       continue;

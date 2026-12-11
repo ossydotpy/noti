@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { previewChannelOptions, previewChannelsFor, type PreviewChannel, type TemplateChannel } from "../templateChannel";
 
-export type PreviewChannel = "push" | "sms";
-
-const channelOptions: { value: PreviewChannel; label: string }[] = [
-  { value: "push", label: "Push preview" },
-  { value: "sms", label: "Text preview" },
-];
+export interface PreviewMessage {
+  appName: string;
+  title: string;
+  body: string;
+  imageUrl: string;
+}
 
 function initialsOf(name: string): string {
   const characters = Array.from(name.trim());
@@ -19,7 +20,7 @@ function AppIcon({ name, className }: { name: string; className: string }) {
 function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange: (channel: PreviewChannel) => void }) {
   return (
     <div role="group" aria-label="Preview channel" className="flex w-fit items-center gap-0.5 rounded-md bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
-      {channelOptions.map((option) => (
+      {previewChannelOptions.map((option) => (
         <button
           key={option.value}
           type="button"
@@ -62,7 +63,8 @@ function StatusBar({ light }: { light: boolean }) {
   );
 }
 
-function PushScreen({ appName, title, body, imageUrl }: { appName: string; title: string; body: string; imageUrl: string }) {
+function PushScreen({ message }: { message: PreviewMessage }) {
+  const { appName, title, body, imageUrl } = message;
   const isPlaceholder = body.trim() === "";
   return (
     <div className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[#101312] px-3.5 pb-6 pt-8 text-white">
@@ -106,7 +108,8 @@ function PushScreen({ appName, title, body, imageUrl }: { appName: string; title
   );
 }
 
-function SmsScreen({ appName, body, imageUrl }: { appName: string; body: string; imageUrl: string }) {
+function SmsScreen({ message }: { message: PreviewMessage }) {
+  const { appName, body } = message;
   const isPlaceholder = body.trim() === "";
   return (
     <div className="flex flex-1 flex-col bg-white">
@@ -136,7 +139,6 @@ function SmsScreen({ appName, body, imageUrl }: { appName: string; body: string;
         </div>
         <div className="flex flex-col items-start">
           <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-[#e9e9eb] px-3.5 py-2.5 text-[13px] leading-snug text-zinc-900">
-            {imageUrl.trim() === "" ? null : <img src={imageUrl} alt="Message image" className="mb-2 max-h-36 w-full rounded-xl object-cover" />}
             <p className={`whitespace-pre-wrap break-words ${isPlaceholder ? "italic text-zinc-400" : ""}`}>{isPlaceholder ? "Your message text appears here." : body}</p>
           </div>
         </div>
@@ -160,20 +162,8 @@ function SmsScreen({ appName, body, imageUrl }: { appName: string; body: string;
   );
 }
 
-export function MessagePreview({
-  appName,
-  title,
-  body,
-  imageUrl,
-  channel,
-}: {
-  appName: string;
-  title: string;
-  body: string;
-  imageUrl: string;
-  channel: "*" | "push" | "sms";
-}) {
-  const available: PreviewChannel[] = channel === "*" ? ["push", "sms"] : [channel];
+export function MessagePreview({ message, channel }: { message: PreviewMessage; channel: TemplateChannel }) {
+  const available = previewChannelsFor(channel);
   const [selected, setSelected] = useState<PreviewChannel>("push");
   const active = available.includes(selected) ? selected : available[0];
 
@@ -195,11 +185,7 @@ export function MessagePreview({
               <div className="h-2.5 w-2.5 rounded-full bg-zinc-900 ring-1 ring-zinc-800" />
             </div>
             <StatusBar light={active === "push"} />
-            {active === "push" ? (
-              <PushScreen appName={appName} title={title} body={body} imageUrl={imageUrl} />
-            ) : (
-              <SmsScreen appName={appName} body={body} imageUrl={imageUrl} />
-            )}
+            {active === "push" ? <PushScreen message={message} /> : <SmsScreen message={message} />}
             <div aria-hidden className={`pointer-events-none absolute bottom-2 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full ${active === "push" ? "bg-white/80" : "bg-zinc-900/80"}`} />
           </div>
         </div>

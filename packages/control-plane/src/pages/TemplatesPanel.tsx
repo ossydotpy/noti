@@ -5,34 +5,13 @@ import { listTemplates, putTemplate, type Template } from "../api/client";
 import { MessagePreview } from "../components/MessagePreview";
 import { Badge, Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
-import { flattenTemplateVariables, mergeTemplateVariables, templateVariableLabel, templateVariablePaths } from "../templateVariables";
-
-type TemplateChannel = "*" | "push" | "sms";
-
-const channelChoices: { value: TemplateChannel; label: string; caption: string }[] = [
-  { value: "push", label: "Push", caption: "A lock screen alert from your app" },
-  { value: "sms", label: "Text", caption: "A regular SMS on their phone" },
-  { value: "*", label: "Both", caption: "The same words in both places" },
-];
-
-function channelFrom(value: string): TemplateChannel {
-  return value === "push" || value === "sms" ? value : "*";
-}
-
-function channelLabel(value: string): string {
-  if (value === "sms") {
-    return "Text";
-  }
-  if (value === "push") {
-    return "Push";
-  }
-  return "Push + text";
-}
+import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
+import { flattenTemplateVariables, mergeTemplateVariables, removeTemplateVariables, templateVariableLabel, templateVariablePaths } from "../templateVariables";
 
 function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: (channel: TemplateChannel) => void }) {
   return (
     <div role="radiogroup" aria-label="Send it as" className="grid gap-2 sm:grid-cols-3">
-      {channelChoices.map((choice) => (
+      {templateChannelChoices.map((choice) => (
         <label
           key={choice.value}
           className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors duration-[85ms] ease-out ${
@@ -79,8 +58,10 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
   const [dataPayloadText, setDataPayloadText] = useState("{}");
   const [baseVariables, setBaseVariables] = useState<Record<string, unknown>>({});
   const [variableValues, setVariableValues] = useState<Record<string, string>>({});
+  const [loadedPaths, setLoadedPaths] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const templates = useQuery({ queryKey: ["templates", slug], queryFn: () => listTemplates(slug) });
+  const variablePaths = templateVariablePaths([title, body]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -99,20 +80,25 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
           throw new Error('App data must be a JSON object, like {"order_id": "123"}.');
         }
       }
-      const variablePaths = templateVariablePaths([title, body, dataPayloadText]);
       return putTemplate(slug, name.trim(), {
         channel,
         description: description.trim() === "" ? null : description.trim(),
         content,
-        variables: mergeTemplateVariables(baseVariables, variablePaths, variableValues),
+        variables: removeTemplateVariables(
+          mergeTemplateVariables(baseVariables, variablePaths, variableValues),
+          loadedPaths.filter((path) => !variablePaths.includes(path)),
+        ),
       });
     },
     onSuccess: async (saved) => {
       const savedVariables = saved.variables ?? {};
+      const savedTitle = typeof saved.content?.["title"] === "string" ? saved.content["title"] : "";
+      const savedBody = typeof saved.content?.["body"] === "string" ? saved.content["body"] : "";
       setEditingName(saved.name);
       setIsNew(false);
       setBaseVariables(savedVariables);
       setVariableValues(flattenTemplateVariables(savedVariables));
+      setLoadedPaths(templateVariablePaths([savedTitle, savedBody]));
       setError(null);
       await queryClient.invalidateQueries({ queryKey: ["templates", slug] });
     },
@@ -131,23 +117,27 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
     setDataPayloadText("{}");
     setBaseVariables({});
     setVariableValues({});
+    setLoadedPaths([]);
     setError(null);
   }
 
   function startEdit(template: Template) {
     const variables = template.variables ?? {};
+    const loadedTitle = typeof template.content?.["title"] === "string" ? template.content["title"] : "";
+    const loadedBody = typeof template.content?.["body"] === "string" ? template.content["body"] : "";
     setEditingName(template.name);
     setIsNew(false);
     setName(template.name);
     setChannel(channelFrom(template.channel));
     setDescription(template.description ?? "");
-    setTitle(typeof template.content?.["title"] === "string" ? template.content["title"] : "");
-    setBody(typeof template.content?.["body"] === "string" ? template.content["body"] : "");
+    setTitle(loadedTitle);
+    setBody(loadedBody);
     setImageUrl(typeof template.content?.["image_url"] === "string" ? template.content["image_url"] : "");
     const dataPayload = template.content?.["data_payload"];
     setDataPayloadText(stringifyJson(typeof dataPayload === "object" && dataPayload !== null ? dataPayload : {}));
     setBaseVariables(variables);
     setVariableValues(flattenTemplateVariables(variables));
+    setLoadedPaths(templateVariablePaths([loadedTitle, loadedBody]));
     setError(null);
   }
 
@@ -161,7 +151,6 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
     save.mutate();
   }
 
-  const variablePaths = templateVariablePaths([title, body, dataPayloadText]);
   const sample: Record<string, unknown> = {
     ...mergeTemplateVariables(baseVariables, variablePaths, variableValues),
     subscriber: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.com", external_id: "user_123" },
@@ -211,7 +200,9 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                   {variablePaths.length > 0 ? (
                     <div className="rounded-md border border-white/[0.07] bg-[#1b1b1b] p-3">
                       <p className="text-[12px] font-[530] leading-4 text-foreground-secondary">Example values</p>
-                      <p className="mt-1 text-[12px] leading-[18px] text-faint">Fill each blank to see a real message. These values are saved with it.</p>
+                      <p className="mt-1 text-[12px] leading-[18px] text-faint">
+                        Fill each blank to shape the preview. These values are saved with the template so the next edit starts here; a send uses the values your app supplies.
+                      </p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         {variablePaths.map((path) => (
                           <Field key={path} label={templateVariableLabel(path)}>
@@ -225,7 +216,10 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                       </div>
                     </div>
                   ) : null}
-                  <Field label="Image link (optional)" hint="A public picture URL. Push shows it under the message; text sends it as a photo.">
+                  <Field
+                    label="Image link (optional)"
+                    hint="A public picture URL. Push providers that support pictures show it under the message; text messages never include it."
+                  >
                     <TextInput value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://example.com/photo.jpg" />
                   </Field>
                 </FormSection>
@@ -259,7 +253,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                 <div className="rounded-md bg-[#1b1b1b] p-4 ring-1 ring-white/[0.06]">
                   <div className="text-[12px] font-[530] leading-4 text-faint">Preview</div>
                   <div className="mt-3">
-                    <MessagePreview appName={projectName} title={previewTitle} body={previewBody} imageUrl={imageUrl} channel={channel} />
+                    <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl }} channel={channel} />
                   </div>
                 </div>
                 <p className="text-[12px] leading-[18px] text-faint">
@@ -291,7 +285,7 @@ export function TemplatesPanel({ slug, projectName }: { slug: string; projectNam
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-[530] leading-5 text-foreground">{template.name}</span>
                   <Badge tone="neutral">Version {template.version}</Badge>
-                  <Badge tone="neutral">{channelLabel(template.channel)}</Badge>
+                  <Badge tone="neutral">{channelLabel(channelFrom(template.channel))}</Badge>
                 </div>
                 {template.description ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{template.description}</p> : null}
                 <p className="mt-2 text-[13px] leading-5 text-foreground-secondary">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
