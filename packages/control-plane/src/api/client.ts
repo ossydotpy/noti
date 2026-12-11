@@ -12,6 +12,81 @@ export type InstanceHealth = components["schemas"]["InstanceHealthResponse"];
 export type TestSendResult = components["schemas"]["ProviderTestSendResponse"];
 export type ProviderType = components["schemas"]["ProviderTypeCatalogEntry"];
 export type ProviderWrite = components["schemas"]["ProviderWriteBody"];
+export type AdminNotification = components["schemas"]["AdminNotificationResponse"];
+export type AdminNotificationDetail = components["schemas"]["AdminNotificationDetailResponse"];
+export type AdminTopicsSendResult = components["schemas"]["AdminTopicsSendResponse"];
+export type AdminBroadcast = components["schemas"]["AdminBroadcastResponse"];
+export type NotificationBatch = components["schemas"]["NotificationBatchResponse"];
+export type SendPreview = components["schemas"]["AdminSendPreviewResponse"];
+export type SendChannel = "push" | "sms" | "in_app";
+
+export interface SendAudience {
+  type: "subscriber" | "topic" | "all";
+  subscriber_external_id?: string;
+  topic_slug?: string;
+}
+
+export interface SendContentBody {
+  title?: string;
+  body?: string;
+  data_payload?: Record<string, unknown>;
+  image_url?: string;
+}
+
+export interface SendBody {
+  subscriber_external_id?: string;
+  channels: SendChannel[];
+  content?: SendContentBody;
+  template_name?: string;
+  template_variables?: Record<string, unknown>;
+  priority?: "high" | "normal";
+  fallback_to_sms?: boolean;
+  in_app?: {
+    category?: string;
+    action_url?: string;
+    expires_at?: string;
+  };
+}
+
+export type TopicSendBody = Omit<SendBody, "subscriber_external_id">;
+
+export interface BroadcastBody {
+  audience: { type: "all" };
+  channels: SendChannel[];
+  content?: SendContentBody;
+  template_name?: string;
+  template_variables?: Record<string, unknown>;
+  priority?: "high" | "normal";
+  fallback_to_sms?: boolean;
+  in_app?: {
+    category?: string;
+    action_url?: string;
+    expires_at?: string;
+  };
+}
+
+export interface SendPreviewBody {
+  audience: SendAudience;
+  channels: SendChannel[];
+}
+
+export interface NotificationListParams {
+  limit?: number;
+  cursor?: string;
+  status?: string;
+  channel?: string;
+  batch_id?: string;
+}
+
+export interface AdminNotificationPage {
+  data: AdminNotification[];
+  next_cursor: string | null;
+}
+
+export interface AdminBroadcastPage {
+  data: AdminBroadcast[];
+  next_cursor: string | null;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -36,13 +111,16 @@ function isMutation(method: string): boolean {
   return method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
   if (isMutation(method) && csrfToken !== null) {
     headers["X-CSRF-Token"] = csrfToken;
+  }
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) {
+    headers[name] = value;
   }
   const response = await fetch(path, {
     method,
@@ -205,4 +283,84 @@ export async function revokeProjectAPIKey(slug: string, prefix: string): Promise
 
 export async function getInstanceHealth(): Promise<InstanceHealth> {
   return request<InstanceHealth>("GET", "/api/v1/admin/instance/health");
+}
+
+function projectPath(slug: string, suffix: string): string {
+  return `/api/v1/admin/projects/${encodeURIComponent(slug)}${suffix}`;
+}
+
+function idempotencyHeaders(idempotencyKey: string): Record<string, string> {
+  return { "Idempotency-Key": idempotencyKey };
+}
+
+export async function previewSend(slug: string, body: SendPreviewBody): Promise<SendPreview> {
+  return request<SendPreview>("POST", projectPath(slug, "/send/preview"), body);
+}
+
+export async function sendSubscriberNotification(slug: string, body: SendBody, idempotencyKey: string): Promise<AdminNotification> {
+  return request<AdminNotification>("POST", projectPath(slug, "/notifications/send"), body, idempotencyHeaders(idempotencyKey));
+}
+
+export async function sendTopicNotification(slug: string, topic: string, body: TopicSendBody, idempotencyKey: string): Promise<AdminTopicsSendResult> {
+  return request<AdminTopicsSendResult>(
+    "POST",
+    projectPath(slug, `/topics/${encodeURIComponent(topic)}/send`),
+    body,
+    idempotencyHeaders(idempotencyKey),
+  );
+}
+
+export async function createAdminBroadcast(slug: string, body: BroadcastBody, idempotencyKey: string): Promise<AdminBroadcast> {
+  return request<AdminBroadcast>("POST", projectPath(slug, "/broadcasts"), body, idempotencyHeaders(idempotencyKey));
+}
+
+export async function listAdminNotifications(slug: string, params: NotificationListParams = {}): Promise<AdminNotificationPage> {
+  const query = new URLSearchParams();
+  if (params.limit !== undefined) {
+    query.set("limit", String(params.limit));
+  }
+  if (params.cursor) {
+    query.set("cursor", params.cursor);
+  }
+  if (params.status) {
+    query.set("status", params.status);
+  }
+  if (params.channel) {
+    query.set("channel", params.channel);
+  }
+  if (params.batch_id) {
+    query.set("batch_id", params.batch_id);
+  }
+  const encoded = query.toString();
+  const suffix = encoded === "" ? "" : `?${encoded}`;
+  return request<AdminNotificationPage>("GET", projectPath(slug, `/notifications${suffix}`));
+}
+
+export async function getAdminNotification(slug: string, id: string): Promise<AdminNotificationDetail> {
+  return request<AdminNotificationDetail>("GET", projectPath(slug, `/notifications/${encodeURIComponent(id)}`));
+}
+
+export async function getNotificationBatch(slug: string, batchId: string): Promise<NotificationBatch> {
+  return request<NotificationBatch>("GET", projectPath(slug, `/notifications/batches/${encodeURIComponent(batchId)}`));
+}
+
+export async function listAdminBroadcasts(slug: string, params: { limit?: number; cursor?: string } = {}): Promise<AdminBroadcastPage> {
+  const query = new URLSearchParams();
+  if (params.limit !== undefined) {
+    query.set("limit", String(params.limit));
+  }
+  if (params.cursor) {
+    query.set("cursor", params.cursor);
+  }
+  const encoded = query.toString();
+  const suffix = encoded === "" ? "" : `?${encoded}`;
+  return request<AdminBroadcastPage>("GET", projectPath(slug, `/broadcasts${suffix}`));
+}
+
+export async function getAdminBroadcast(slug: string, id: string): Promise<AdminBroadcast> {
+  return request<AdminBroadcast>("GET", projectPath(slug, `/broadcasts/${encodeURIComponent(id)}`));
+}
+
+export async function cancelAdminBroadcast(slug: string, id: string): Promise<AdminBroadcast> {
+  return request<AdminBroadcast>("POST", projectPath(slug, `/broadcasts/${encodeURIComponent(id)}/cancel`));
 }

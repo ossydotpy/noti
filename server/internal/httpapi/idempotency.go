@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -49,6 +50,19 @@ func isSendPath(method string, path string) bool {
 		return true
 	}
 	return strings.HasPrefix(path, "/api/v1/topics/") && strings.HasSuffix(path, "/send")
+}
+
+func isAdminSendPath(method string, path string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	if !strings.HasPrefix(path, "/api/v1/admin/projects/") {
+		return false
+	}
+	if strings.HasSuffix(path, "/notifications/send") || strings.HasSuffix(path, "/broadcasts") {
+		return true
+	}
+	return strings.Contains(path, "/topics/") && strings.HasSuffix(path, "/send")
 }
 
 func computeRequestHash(method string, path string, body []byte) string {
@@ -151,6 +165,78 @@ func runIdempotentCreate(ctx context.Context, deps RouterDeps, projectID pgtype.
 	return 0, nil, problem.NewWithCode(http.StatusConflict, "idempotency_in_progress", "idempotent request already in progress")
 }
 
+func adminProjectSlugFromPath(path string) (string, bool) {
+	const prefix = "/api/v1/admin/projects/"
+	if !strings.HasPrefix(path, prefix) {
+		return "", false
+	}
+	rest := strings.TrimPrefix(path, prefix)
+	slug, _, found := strings.Cut(rest, "/")
+	if !found || slug == "" {
+		return "", false
+	}
+	decoded, err := url.PathUnescape(slug)
+	if err != nil {
+		return "", false
+	}
+	return decoded, true
+}
+
+func respondIdempotentClaim(w http.ResponseWriter, r *http.Request, queries *store.Queries, projectID pgtype.UUID, request idempotencyRequest, next http.Handler) {
+	state, storedBody, storedStatus, err := loadClaimOutcome(r.Context(), queries, projectID, request)
+	if err != nil {
+		problem.Write(w, http.StatusServiceUnavailable, "database is not ready")
+		return
+	}
+	switch state {
+	case lifecycle.IdempotencyAbsent:
+		next.ServeHTTP(w, r)
+	case lifecycle.IdempotencyCompleted:
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(storedStatus)
+		_, _ = w.Write([]byte(storedBody))
+	default:
+		problem.Respond(w, claimProblem(state))
+	}
+}
+
+func adminIdempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !isAdminSendPath(r.Method, r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				problem.Write(w, http.StatusBadRequest, "failed to read request body")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			hash := computeRequestHash(r.Method, r.URL.Path, body)
+			request := idempotencyRequest{Key: key, Hash: hash, RawBody: body}
+			ctx := context.WithValue(r.Context(), idempotencyKeyContextKey, request)
+			r = r.WithContext(ctx)
+			if key == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			slug, ok := adminProjectSlugFromPath(r.URL.Path)
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			project, err := queries.GetProjectBySlug(r.Context(), slug)
+			if err != nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			respondIdempotentClaim(w, r, queries, project.ID, request, next)
+		})
+	}
+}
+
 func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -177,21 +263,7 @@ func idempotencyMiddleware(queries *store.Queries) func(http.Handler) http.Handl
 				return
 			}
 			request := idempotencyRequest{Key: key, Hash: hash, RawBody: body}
-			state, storedBody, storedStatus, err := loadClaimOutcome(r.Context(), queries, projectID, request)
-			if err != nil {
-				problem.Write(w, http.StatusServiceUnavailable, "database is not ready")
-				return
-			}
-			switch state {
-			case lifecycle.IdempotencyAbsent:
-				next.ServeHTTP(w, r.WithContext(ctx))
-			case lifecycle.IdempotencyCompleted:
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(storedStatus)
-				_, _ = w.Write([]byte(storedBody))
-			default:
-				problem.Respond(w, claimProblem(state))
-			}
+			respondIdempotentClaim(w, r.WithContext(ctx), queries, projectID, request, next)
 		})
 	}
 }

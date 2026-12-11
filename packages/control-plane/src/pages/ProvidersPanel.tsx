@@ -28,7 +28,7 @@ function channelLabel(channel: string): string {
   return humanizeName(channel);
 }
 
-export function ProvidersPanel({ slug }: { slug: string }) {
+export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Provider | null>(null);
   const [adding, setAdding] = useState(false);
@@ -90,7 +90,7 @@ export function ProvidersPanel({ slug }: { slug: string }) {
     onError: (caught) => setTestResult({ status: "failed", external_id: "", error_code: "", error_message: errorMessage(caught) }),
   });
 
-  const showForm = adding || editing !== null;
+  const showForm = canConfigure && (adding || editing !== null);
 
   return (
     <div className="space-y-4">
@@ -99,17 +99,19 @@ export function ProvidersPanel({ slug }: { slug: string }) {
           <PanelTitle>Delivery services</PanelTitle>
           <MutedText className="mt-1">Delivery services send your push notifications and text messages for you. These are the ones configured for this project.</MutedText>
         </div>
-        <Button
-          variant="primary"
-          disabled={showForm || catalog.data === undefined}
-          onClick={() => {
-            setAdding(true);
-            setEditing(null);
-            setError(null);
-          }}
-        >
-          Add delivery service
-        </Button>
+        {canConfigure ? (
+          <Button
+            variant="primary"
+            disabled={showForm || catalog.data === undefined}
+            onClick={() => {
+              setAdding(true);
+              setEditing(null);
+              setError(null);
+            }}
+          >
+            Add delivery service
+          </Button>
+        ) : null}
       </div>
       <ErrorBanner message={error} />
       {showForm ? (
@@ -133,7 +135,7 @@ export function ProvidersPanel({ slug }: { slug: string }) {
           )}
         </Card>
       ) : null}
-      {testTarget ? (
+      {canConfigure && testTarget ? (
         <Card className="p-4">
           <PanelTitle>Send a test message</PanelTitle>
           <MutedText className="mt-1">
@@ -203,28 +205,30 @@ export function ProvidersPanel({ slug }: { slug: string }) {
                     .join(", ")}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={() => {
-                    setTestTarget(provider);
-                    setTestResult(null);
-                  }}
-                >
-                  Send a test
-                </Button>
-                <Button
-                  onClick={() => {
-                    setEditing(provider);
-                    setAdding(false);
-                    setError(null);
-                  }}
-                >
-                  Edit
-                </Button>
-                <Button variant="danger" onClick={() => setPendingDelete(provider)}>
-                  Remove
-                </Button>
-              </div>
+              {canConfigure ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    onClick={() => {
+                      setTestTarget(provider);
+                      setTestResult(null);
+                    }}
+                  >
+                    Send a test
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setEditing(provider);
+                      setAdding(false);
+                      setError(null);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button variant="danger" onClick={() => setPendingDelete(provider)}>
+                    Remove
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </Card>
         ))}

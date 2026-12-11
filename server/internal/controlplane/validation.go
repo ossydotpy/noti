@@ -26,6 +26,7 @@ var RequiredSecretsByType = map[string][]string{
 
 const (
 	AdminScopeRead = "read"
+	AdminScopeSend = "send"
 	AdminScopeFull = "full"
 )
 

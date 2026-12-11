@@ -196,7 +196,26 @@ func adminScopeMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		if identity.Scope != controlplane.AdminScopeFull {
-			problem.Write(w, http.StatusForbidden, "read-scoped admin key cannot mutate")
+			problem.Write(w, http.StatusForbidden, "this admin key cannot change configuration")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func adminSendScopeMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isSafeMethod(r.Method) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		identity, ok := adminIdentityFromContext(r.Context())
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if identity.Scope == controlplane.AdminScopeRead {
+			problem.Write(w, http.StatusForbidden, "this admin key cannot send")
 			return
 		}
 		next.ServeHTTP(w, r)

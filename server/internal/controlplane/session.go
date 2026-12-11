@@ -137,7 +137,7 @@ func (s *SessionService) Verify(rawToken string) (AdminSession, error) {
 	if claims.ExpiresAt != nil {
 		session.ExpiresAt = claims.ExpiresAt.Time
 	}
-	if session.Scope != AdminScopeRead && session.Scope != AdminScopeFull {
+	if session.Scope != AdminScopeRead && session.Scope != AdminScopeSend && session.Scope != AdminScopeFull {
 		return AdminSession{}, ErrInvalidSession
 	}
 	if session.CSRFToken == "" {

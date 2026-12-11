@@ -60,6 +60,7 @@ type Broadcast struct {
 	CompletedAt       pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
+	AdminKeyID        pgtype.UUID
 }
 
 type Delivery struct {
@@ -149,6 +150,8 @@ type Notification struct {
 	InAppActionUrl pgtype.Text
 	InAppExpiresAt pgtype.Timestamptz
 	BroadcastID    pgtype.UUID
+	BatchID        pgtype.UUID
+	AdminKeyID     pgtype.UUID
 }
 
 type Project struct {

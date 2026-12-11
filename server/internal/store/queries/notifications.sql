@@ -2,6 +2,8 @@
 INSERT INTO notifications (
     project_id,
     subscriber_id,
+    batch_id,
+    admin_key_id,
     channels,
     priority,
     status,
@@ -19,6 +21,8 @@ INSERT INTO notifications (
 VALUES (
     sqlc.arg(project_id),
     sqlc.arg(subscriber_id),
+    sqlc.arg(batch_id),
+    sqlc.narg(admin_key_id),
     sqlc.arg(channels)::jsonb,
     sqlc.arg(priority),
     sqlc.arg(status),
@@ -40,6 +44,8 @@ INSERT INTO notifications (
     project_id,
     subscriber_id,
     broadcast_id,
+    batch_id,
+    admin_key_id,
     channels,
     priority,
     status,
@@ -58,6 +64,8 @@ VALUES (
     sqlc.arg(project_id),
     sqlc.arg(subscriber_id),
     sqlc.arg(broadcast_id),
+    sqlc.arg(batch_id),
+    sqlc.narg(admin_key_id),
     sqlc.arg(channels)::jsonb,
     sqlc.arg(priority),
     sqlc.arg(status),
@@ -133,3 +141,43 @@ ORDER BY status ASC;
 SELECT count(*)::int AS count FROM deliveries
 WHERE status = 'failed'
   AND (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id)::uuid);
+
+-- name: ListNotificationsCursor :many
+SELECT sqlc.embed(n), s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+FROM notifications n
+JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
+LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id
+WHERE n.project_id = sqlc.arg(project_id)
+  AND (NOT sqlc.arg(has_status)::boolean OR n.status = sqlc.narg(status)::text)
+  AND (NOT sqlc.arg(has_channel)::boolean OR n.channels @> jsonb_build_array(sqlc.narg(channel)::text))
+  AND (NOT sqlc.arg(has_batch)::boolean OR n.batch_id = sqlc.narg(batch_id)::uuid)
+  AND (NOT sqlc.arg(has_cursor)::boolean OR (n.created_at, n.id) < (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT sqlc.arg(limit_count)::int;
+
+-- name: GetAdminNotificationByID :one
+SELECT sqlc.embed(n), s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+FROM notifications n
+JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
+LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id
+WHERE n.id = sqlc.arg(id) AND n.project_id = sqlc.arg(project_id);
+
+-- name: NotificationBatchWindow :one
+SELECT min(created_at)::timestamptz AS first_created_at,
+       max(created_at)::timestamptz AS last_created_at,
+       count(*)::int AS total
+FROM notifications
+WHERE project_id = sqlc.arg(project_id) AND batch_id = sqlc.arg(batch_id);
+
+-- name: NotificationBatchStatusCounts :many
+SELECT status, count(*)::int AS count FROM notifications
+WHERE project_id = sqlc.arg(project_id) AND batch_id = sqlc.arg(batch_id)
+GROUP BY status
+ORDER BY status ASC;
+
+-- name: NotificationBatchDeliveryCounts :many
+SELECT d.status, count(*)::int AS count FROM deliveries d
+JOIN notifications n ON n.id = d.notification_id AND n.project_id = d.project_id
+WHERE n.project_id = sqlc.arg(project_id) AND n.batch_id = sqlc.arg(batch_id)
+GROUP BY d.status
+ORDER BY d.status ASC;

@@ -107,7 +107,11 @@ type broadcastCursor struct {
 }
 
 func encodeBroadcastCursor(broadcast store.Broadcast) string {
-	encoded, err := json.Marshal(broadcastCursor{CreatedAt: broadcast.CreatedAt.Time, ID: broadcast.ID.String()})
+	return encodeBroadcastCursorAt(broadcast.CreatedAt.Time, broadcast.ID.String())
+}
+
+func encodeBroadcastCursorAt(createdAt time.Time, id string) string {
+	encoded, err := json.Marshal(broadcastCursor{CreatedAt: createdAt, ID: id})
 	if err != nil {
 		return ""
 	}
@@ -129,7 +133,7 @@ func decodeBroadcastCursor(cursor string) (broadcastCursor, bool) {
 	return parsed, true
 }
 
-func broadcastParams(projectID pgtype.UUID, audienceType string, body BroadcastRequestBody, validated validatedSend, expectedCount int32) (store.CreateBroadcastParams, error) {
+func broadcastParams(projectID pgtype.UUID, adminKeyID pgtype.UUID, audienceType string, body BroadcastRequestBody, validated validatedSend, expectedCount int32) (store.CreateBroadcastParams, error) {
 	channelsJSON, err := json.Marshal(body.Channels)
 	if err != nil {
 		return store.CreateBroadcastParams{}, err
@@ -152,6 +156,7 @@ func broadcastParams(projectID pgtype.UUID, audienceType string, body BroadcastR
 	}
 	params := store.CreateBroadcastParams{
 		ProjectID:         projectID,
+		AdminKeyID:        adminKeyID,
 		AudienceType:      audienceType,
 		Channels:          channelsJSON,
 		Priority:          validated.Priority,
@@ -189,6 +194,58 @@ func broadcastParams(projectID pgtype.UUID, audienceType string, body BroadcastR
 	return params, nil
 }
 
+type broadcastEncoder func(broadcast store.Broadcast) ([]byte, error)
+
+func createBroadcastOperation(ctx context.Context, deps RouterDeps, projectID pgtype.UUID, actor sendActor, body BroadcastRequestBody, encode broadcastEncoder) (int, []byte, error) {
+	audienceType, err := broadcastAudienceType(body)
+	if err != nil {
+		return 0, nil, err
+	}
+	validated, err := validateSendRequest(ctx, deps, projectID, body.toSendRequestBody(), false)
+	if err != nil {
+		return 0, nil, err
+	}
+	if deps.RiverClient == nil {
+		return 0, nil, problem.New(http.StatusInternalServerError, "failed to create broadcast")
+	}
+	request, hasRequest := idempotencyFromContext(ctx)
+	status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create broadcast", "failed to commit broadcast", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
+		expectedCount, err := txQueries.CountBroadcastRecipientsAll(ctx, store.CountBroadcastRecipientsAllParams{
+			ProjectID: projectID,
+			HasInApp:  hasChannel(body.Channels, "in_app"),
+			HasSms:    hasChannel(body.Channels, "sms"),
+			HasPush:   hasChannel(body.Channels, "push"),
+		})
+		if err != nil {
+			return 0, nil, err
+		}
+		params, err := broadcastParams(projectID, actor.AdminKeyID, audienceType, body, validated, expectedCount)
+		if err != nil {
+			return 0, nil, err
+		}
+		broadcast, err := txQueries.CreateBroadcast(ctx, params)
+		if err != nil {
+			return 0, nil, err
+		}
+		insertOpts := &river.InsertOpts{MaxAttempts: 5}
+		if body.ScheduledAt != nil && body.ScheduledAt.After(time.Now().UTC()) {
+			insertOpts.ScheduledAt = *body.ScheduledAt
+		}
+		if _, err := deps.RiverClient.InsertTx(ctx, tx, jobs.BroadcastFanOutJobArgs{
+			BroadcastID: broadcast.ID.String(),
+			ProjectID:   projectID.String(),
+		}, insertOpts); err != nil {
+			return 0, nil, err
+		}
+		responseBytes, err := encode(broadcast)
+		return http.StatusAccepted, responseBytes, err
+	})
+	if problemResponse != nil {
+		return 0, nil, problemResponse
+	}
+	return status, rawBody, nil
+}
+
 func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 	huma.Register(api, huma.Operation{
 		OperationID:   "createBroadcast",
@@ -201,55 +258,11 @@ func registerBroadcastHandlers(api huma.API, deps RouterDeps) {
 		if err != nil {
 			return nil, err
 		}
-		audienceType, err := broadcastAudienceType(input.Body)
-		if err != nil {
-			return nil, err
-		}
-		sendBody := input.Body.toSendRequestBody()
-		validated, err := validateSendRequest(ctx, deps, projectID, sendBody, false)
-		if err != nil {
-			if problemResponse, isProblem := err.(*problem.Problem); isProblem {
-				return nil, problemResponse
-			}
-			return nil, problem.New(http.StatusInternalServerError, "failed to validate send request")
-		}
-		if deps.RiverClient == nil {
-			return nil, problem.New(http.StatusInternalServerError, "failed to create broadcast")
-		}
-		request, hasRequest := idempotencyFromContext(ctx)
-		status, rawBody, problemResponse := runIdempotentCreate(ctx, deps, projectID, request, hasRequest, "failed to create broadcast", "failed to commit broadcast", func(ctx context.Context, txQueries *store.Queries, tx pgx.Tx) (int, []byte, error) {
-			expectedCount, err := txQueries.CountBroadcastRecipientsAll(ctx, store.CountBroadcastRecipientsAllParams{
-				ProjectID: projectID,
-				HasInApp:  hasChannel(input.Body.Channels, "in_app"),
-				HasSms:    hasChannel(input.Body.Channels, "sms"),
-				HasPush:   hasChannel(input.Body.Channels, "push"),
-			})
-			if err != nil {
-				return 0, nil, err
-			}
-			params, err := broadcastParams(projectID, audienceType, input.Body, validated, expectedCount)
-			if err != nil {
-				return 0, nil, err
-			}
-			broadcast, err := txQueries.CreateBroadcast(ctx, params)
-			if err != nil {
-				return 0, nil, err
-			}
-			insertOpts := &river.InsertOpts{MaxAttempts: 5}
-			if input.Body.ScheduledAt != nil && input.Body.ScheduledAt.After(time.Now().UTC()) {
-				insertOpts.ScheduledAt = *input.Body.ScheduledAt
-			}
-			if _, err := deps.RiverClient.InsertTx(ctx, tx, jobs.BroadcastFanOutJobArgs{
-				BroadcastID: broadcast.ID.String(),
-				ProjectID:   projectID.String(),
-			}, insertOpts); err != nil {
-				return 0, nil, err
-			}
-			responseBytes, err := json.Marshal(broadcastToResponse(broadcast))
-			return http.StatusAccepted, responseBytes, err
+		status, rawBody, err := createBroadcastOperation(ctx, deps, projectID, sendActor{}, input.Body, func(broadcast store.Broadcast) ([]byte, error) {
+			return json.Marshal(broadcastToResponse(broadcast))
 		})
-		if problemResponse != nil {
-			return nil, problemResponse
+		if err != nil {
+			return nil, sendProblem(err, "failed to create broadcast")
 		}
 		var response BroadcastResponse
 		if err := json.Unmarshal(rawBody, &response); err != nil {

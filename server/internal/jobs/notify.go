@@ -39,6 +39,8 @@ type CreateNotificationInput struct {
 	Content           NotificationContent
 	InApp             *NotificationInAppOverrides
 	BroadcastID       pgtype.UUID
+	BatchID           pgtype.UUID
+	AdminKeyID        pgtype.UUID
 }
 
 type ProcessJobEnqueuer func(ctx context.Context, tx pgx.Tx, notification store.Notification) error
@@ -99,6 +101,8 @@ func CreateNotificationInTx(ctx context.Context, queries *store.Queries, tx pgx.
 	params := store.CreateNotificationParams{
 		ProjectID:     projectID,
 		SubscriberID:  subscriber.ID,
+		BatchID:       input.BatchID,
+		AdminKeyID:    input.AdminKeyID,
 		Channels:      channelsJSON,
 		Priority:      input.Priority,
 		Status:        string(status),
@@ -137,6 +141,8 @@ func CreateNotificationInTx(ctx context.Context, queries *store.Queries, tx pgx.
 			ProjectID:      params.ProjectID,
 			SubscriberID:   params.SubscriberID,
 			BroadcastID:    input.BroadcastID,
+			BatchID:        params.BatchID,
+			AdminKeyID:     params.AdminKeyID,
 			Channels:       params.Channels,
 			Priority:       params.Priority,
 			Status:         params.Status,

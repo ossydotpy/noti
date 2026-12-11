@@ -10,7 +10,7 @@ import (
 type SessionResponse struct {
 	Name      string    `json:"name"`
 	Prefix    string    `json:"prefix"`
-	Scope     string    `json:"scope" enum:"read,full"`
+	Scope     string    `json:"scope" enum:"read,send,full"`
 	ExpiresAt time.Time `json:"expires_at"`
 	CSRFToken string    `json:"csrf_token"`
 }
@@ -18,7 +18,7 @@ type SessionResponse struct {
 type WhoamiResponse struct {
 	Name      string     `json:"name"`
 	Prefix    string     `json:"prefix"`
-	Scope     string     `json:"scope" enum:"read,full"`
+	Scope     string     `json:"scope" enum:"read,send,full"`
 	ExpiresAt *time.Time `json:"expires_at"`
 	CSRFToken *string    `json:"csrf_token,omitempty"`
 }

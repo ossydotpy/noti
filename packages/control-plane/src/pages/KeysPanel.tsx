@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { createProjectAPIKey, listProjectAPIKeys, revokeProjectAPIKey, type ProjectAPIKey } from "../api/client";
 import { Button, Card, PanelTitle, ConfirmDialog, ErrorBanner, errorMessage, Field, formatDateTime, MutedText, NumberInput, TextInput } from "../components/ui";
 
-export function KeysPanel({ slug }: { slug: string }) {
+export function KeysPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState("");
@@ -64,7 +64,7 @@ export function KeysPanel({ slug }: { slug: string }) {
           </div>
         </div>
       ) : null}
-      <Card className="p-4">
+      {canConfigure ? <Card className="p-4">
         <PanelTitle>Make a new sending key</PanelTitle>
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -79,7 +79,7 @@ export function KeysPanel({ slug }: { slug: string }) {
             {create.isPending ? "Making..." : "Make key"}
           </Button>
         </form>
-      </Card>
+      </Card> : null}
       {keys.isLoading ? <MutedText>Loading your sending keys...</MutedText> : null}
       {keys.error ? <ErrorBanner message={errorMessage(keys.error)} /> : null}
       <div className="space-y-3">
@@ -94,13 +94,15 @@ export function KeysPanel({ slug }: { slug: string }) {
                   {key.revoked_at ? ` · Turned off ${formatDateTime(key.revoked_at)}` : ""}
                 </div>
               </div>
-              <Button
-                variant="danger"
-                disabled={(key.revoked_at !== null && key.revoked_at !== undefined) || revoke.isPending}
-                onClick={() => setPendingRevoke(key)}
-              >
-                Turn off
-              </Button>
+              {canConfigure ? (
+                <Button
+                  variant="danger"
+                  disabled={(key.revoked_at !== null && key.revoked_at !== undefined) || revoke.isPending}
+                  onClick={() => setPendingRevoke(key)}
+                >
+                  Turn off
+                </Button>
+              ) : null}
             </div>
           </Card>
         ))}

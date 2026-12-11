@@ -20,7 +20,7 @@ function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TemplatesPanel slug="acme" projectName="Acme Store" />
+      <TemplatesPanel slug="acme" projectName="Acme Store" canConfigure />
     </QueryClientProvider>,
   );
 }

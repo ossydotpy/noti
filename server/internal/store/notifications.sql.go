@@ -64,6 +64,8 @@ INSERT INTO notifications (
     project_id,
     subscriber_id,
     broadcast_id,
+    batch_id,
+    admin_key_id,
     channels,
     priority,
     status,
@@ -82,28 +84,32 @@ VALUES (
     $1,
     $2,
     $3,
-    $4::jsonb,
+    $4,
     $5,
-    $6,
+    $6::jsonb,
     $7,
-    $8::text,
-    $9::text,
-    $10::jsonb,
+    $8,
+    $9,
+    $10::text,
     $11::text,
-    $12::timestamptz,
-    $13::uuid,
-    $14::text,
-    $15::text,
-    $16::timestamptz
+    $12::jsonb,
+    $13::text,
+    $14::timestamptz,
+    $15::uuid,
+    $16::text,
+    $17::text,
+    $18::timestamptz
 )
 ON CONFLICT (broadcast_id, subscriber_id) WHERE broadcast_id IS NOT NULL DO NOTHING
-RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id
+RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id, batch_id, admin_key_id
 `
 
 type CreateBroadcastNotificationParams struct {
 	ProjectID      pgtype.UUID
 	SubscriberID   pgtype.UUID
 	BroadcastID    pgtype.UUID
+	BatchID        pgtype.UUID
+	AdminKeyID     pgtype.UUID
 	Channels       []byte
 	Priority       string
 	Status         string
@@ -124,6 +130,8 @@ func (q *Queries) CreateBroadcastNotification(ctx context.Context, arg CreateBro
 		arg.ProjectID,
 		arg.SubscriberID,
 		arg.BroadcastID,
+		arg.BatchID,
+		arg.AdminKeyID,
 		arg.Channels,
 		arg.Priority,
 		arg.Status,
@@ -163,6 +171,8 @@ func (q *Queries) CreateBroadcastNotification(ctx context.Context, arg CreateBro
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
 		&i.BroadcastID,
+		&i.BatchID,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
@@ -171,6 +181,8 @@ const createNotification = `-- name: CreateNotification :one
 INSERT INTO notifications (
     project_id,
     subscriber_id,
+    batch_id,
+    admin_key_id,
     channels,
     priority,
     status,
@@ -188,26 +200,30 @@ INSERT INTO notifications (
 VALUES (
     $1,
     $2,
-    $3::jsonb,
+    $3,
     $4,
-    $5,
+    $5::jsonb,
     $6,
-    $7::text,
-    $8::text,
-    $9::jsonb,
+    $7,
+    $8,
+    $9::text,
     $10::text,
-    $11::timestamptz,
-    $12::uuid,
-    $13::text,
-    $14::text,
-    $15::timestamptz
+    $11::jsonb,
+    $12::text,
+    $13::timestamptz,
+    $14::uuid,
+    $15::text,
+    $16::text,
+    $17::timestamptz
 )
-RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id
+RETURNING id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id, batch_id, admin_key_id
 `
 
 type CreateNotificationParams struct {
 	ProjectID      pgtype.UUID
 	SubscriberID   pgtype.UUID
+	BatchID        pgtype.UUID
+	AdminKeyID     pgtype.UUID
 	Channels       []byte
 	Priority       string
 	Status         string
@@ -227,6 +243,8 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 	row := q.db.QueryRow(ctx, createNotification,
 		arg.ProjectID,
 		arg.SubscriberID,
+		arg.BatchID,
+		arg.AdminKeyID,
 		arg.Channels,
 		arg.Priority,
 		arg.Status,
@@ -266,6 +284,8 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
 		&i.BroadcastID,
+		&i.BatchID,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
@@ -306,8 +326,62 @@ func (q *Queries) DeliveryStatusCounts(ctx context.Context, arg DeliveryStatusCo
 	return items, nil
 }
 
+const getAdminNotificationByID = `-- name: GetAdminNotificationByID :one
+SELECT n.id, n.project_id, n.subscriber_id, n.channels, n.priority, n.status, n.fallback_to_sms, n.title, n.body, n.data_payload, n.image_url, n.scheduled_at, n.completed_at, n.delivery_count, n.success_count, n.failure_count, n.template_id, n.created_at, n.updated_at, n.in_app_category, n.in_app_action_url, n.in_app_expires_at, n.broadcast_id, n.batch_id, n.admin_key_id, s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+FROM notifications n
+JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
+LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id
+WHERE n.id = $1 AND n.project_id = $2
+`
+
+type GetAdminNotificationByIDParams struct {
+	ID        pgtype.UUID
+	ProjectID pgtype.UUID
+}
+
+type GetAdminNotificationByIDRow struct {
+	Notification         Notification
+	SubscriberExternalID string
+	AdminKeyName         pgtype.Text
+}
+
+func (q *Queries) GetAdminNotificationByID(ctx context.Context, arg GetAdminNotificationByIDParams) (GetAdminNotificationByIDRow, error) {
+	row := q.db.QueryRow(ctx, getAdminNotificationByID, arg.ID, arg.ProjectID)
+	var i GetAdminNotificationByIDRow
+	err := row.Scan(
+		&i.Notification.ID,
+		&i.Notification.ProjectID,
+		&i.Notification.SubscriberID,
+		&i.Notification.Channels,
+		&i.Notification.Priority,
+		&i.Notification.Status,
+		&i.Notification.FallbackToSms,
+		&i.Notification.Title,
+		&i.Notification.Body,
+		&i.Notification.DataPayload,
+		&i.Notification.ImageUrl,
+		&i.Notification.ScheduledAt,
+		&i.Notification.CompletedAt,
+		&i.Notification.DeliveryCount,
+		&i.Notification.SuccessCount,
+		&i.Notification.FailureCount,
+		&i.Notification.TemplateID,
+		&i.Notification.CreatedAt,
+		&i.Notification.UpdatedAt,
+		&i.Notification.InAppCategory,
+		&i.Notification.InAppActionUrl,
+		&i.Notification.InAppExpiresAt,
+		&i.Notification.BroadcastID,
+		&i.Notification.BatchID,
+		&i.Notification.AdminKeyID,
+		&i.SubscriberExternalID,
+		&i.AdminKeyName,
+	)
+	return i, err
+}
+
 const getNotificationByID = `-- name: GetNotificationByID :one
-SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id FROM notifications
+SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id, batch_id, admin_key_id FROM notifications
 WHERE id = $1 AND project_id = $2
 `
 
@@ -343,12 +417,14 @@ func (q *Queries) GetNotificationByID(ctx context.Context, arg GetNotificationBy
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
 		&i.BroadcastID,
+		&i.BatchID,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
 
 const getNotificationByIDForUpdate = `-- name: GetNotificationByIDForUpdate :one
-SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id FROM notifications
+SELECT id, project_id, subscriber_id, channels, priority, status, fallback_to_sms, title, body, data_payload, image_url, scheduled_at, completed_at, delivery_count, success_count, failure_count, template_id, created_at, updated_at, in_app_category, in_app_action_url, in_app_expires_at, broadcast_id, batch_id, admin_key_id FROM notifications
 WHERE id = $1 AND project_id = $2
 FOR UPDATE
 `
@@ -385,6 +461,8 @@ func (q *Queries) GetNotificationByIDForUpdate(ctx context.Context, arg GetNotif
 		&i.InAppActionUrl,
 		&i.InAppExpiresAt,
 		&i.BroadcastID,
+		&i.BatchID,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
@@ -437,6 +515,201 @@ func (q *Queries) ListDeliveriesByNotification(ctx context.Context, arg ListDeli
 		return nil, err
 	}
 	return items, nil
+}
+
+const listNotificationsCursor = `-- name: ListNotificationsCursor :many
+SELECT n.id, n.project_id, n.subscriber_id, n.channels, n.priority, n.status, n.fallback_to_sms, n.title, n.body, n.data_payload, n.image_url, n.scheduled_at, n.completed_at, n.delivery_count, n.success_count, n.failure_count, n.template_id, n.created_at, n.updated_at, n.in_app_category, n.in_app_action_url, n.in_app_expires_at, n.broadcast_id, n.batch_id, n.admin_key_id, s.external_id AS subscriber_external_id, ak.name AS admin_key_name
+FROM notifications n
+JOIN subscribers s ON s.id = n.subscriber_id AND s.project_id = n.project_id
+LEFT JOIN admin_keys ak ON ak.id = n.admin_key_id
+WHERE n.project_id = $1
+  AND (NOT $2::boolean OR n.status = $3::text)
+  AND (NOT $4::boolean OR n.channels @> jsonb_build_array($5::text))
+  AND (NOT $6::boolean OR n.batch_id = $7::uuid)
+  AND (NOT $8::boolean OR (n.created_at, n.id) < ($9::timestamptz, $10::uuid))
+ORDER BY n.created_at DESC, n.id DESC
+LIMIT $11::int
+`
+
+type ListNotificationsCursorParams struct {
+	ProjectID       pgtype.UUID
+	HasStatus       bool
+	Status          pgtype.Text
+	HasChannel      bool
+	Channel         pgtype.Text
+	HasBatch        bool
+	BatchID         pgtype.UUID
+	HasCursor       bool
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	LimitCount      int32
+}
+
+type ListNotificationsCursorRow struct {
+	Notification         Notification
+	SubscriberExternalID string
+	AdminKeyName         pgtype.Text
+}
+
+func (q *Queries) ListNotificationsCursor(ctx context.Context, arg ListNotificationsCursorParams) ([]ListNotificationsCursorRow, error) {
+	rows, err := q.db.Query(ctx, listNotificationsCursor,
+		arg.ProjectID,
+		arg.HasStatus,
+		arg.Status,
+		arg.HasChannel,
+		arg.Channel,
+		arg.HasBatch,
+		arg.BatchID,
+		arg.HasCursor,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.LimitCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotificationsCursorRow
+	for rows.Next() {
+		var i ListNotificationsCursorRow
+		if err := rows.Scan(
+			&i.Notification.ID,
+			&i.Notification.ProjectID,
+			&i.Notification.SubscriberID,
+			&i.Notification.Channels,
+			&i.Notification.Priority,
+			&i.Notification.Status,
+			&i.Notification.FallbackToSms,
+			&i.Notification.Title,
+			&i.Notification.Body,
+			&i.Notification.DataPayload,
+			&i.Notification.ImageUrl,
+			&i.Notification.ScheduledAt,
+			&i.Notification.CompletedAt,
+			&i.Notification.DeliveryCount,
+			&i.Notification.SuccessCount,
+			&i.Notification.FailureCount,
+			&i.Notification.TemplateID,
+			&i.Notification.CreatedAt,
+			&i.Notification.UpdatedAt,
+			&i.Notification.InAppCategory,
+			&i.Notification.InAppActionUrl,
+			&i.Notification.InAppExpiresAt,
+			&i.Notification.BroadcastID,
+			&i.Notification.BatchID,
+			&i.Notification.AdminKeyID,
+			&i.SubscriberExternalID,
+			&i.AdminKeyName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const notificationBatchDeliveryCounts = `-- name: NotificationBatchDeliveryCounts :many
+SELECT d.status, count(*)::int AS count FROM deliveries d
+JOIN notifications n ON n.id = d.notification_id AND n.project_id = d.project_id
+WHERE n.project_id = $1 AND n.batch_id = $2
+GROUP BY d.status
+ORDER BY d.status ASC
+`
+
+type NotificationBatchDeliveryCountsParams struct {
+	ProjectID pgtype.UUID
+	BatchID   pgtype.UUID
+}
+
+type NotificationBatchDeliveryCountsRow struct {
+	Status string
+	Count  int32
+}
+
+func (q *Queries) NotificationBatchDeliveryCounts(ctx context.Context, arg NotificationBatchDeliveryCountsParams) ([]NotificationBatchDeliveryCountsRow, error) {
+	rows, err := q.db.Query(ctx, notificationBatchDeliveryCounts, arg.ProjectID, arg.BatchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationBatchDeliveryCountsRow
+	for rows.Next() {
+		var i NotificationBatchDeliveryCountsRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const notificationBatchStatusCounts = `-- name: NotificationBatchStatusCounts :many
+SELECT status, count(*)::int AS count FROM notifications
+WHERE project_id = $1 AND batch_id = $2
+GROUP BY status
+ORDER BY status ASC
+`
+
+type NotificationBatchStatusCountsParams struct {
+	ProjectID pgtype.UUID
+	BatchID   pgtype.UUID
+}
+
+type NotificationBatchStatusCountsRow struct {
+	Status string
+	Count  int32
+}
+
+func (q *Queries) NotificationBatchStatusCounts(ctx context.Context, arg NotificationBatchStatusCountsParams) ([]NotificationBatchStatusCountsRow, error) {
+	rows, err := q.db.Query(ctx, notificationBatchStatusCounts, arg.ProjectID, arg.BatchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationBatchStatusCountsRow
+	for rows.Next() {
+		var i NotificationBatchStatusCountsRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const notificationBatchWindow = `-- name: NotificationBatchWindow :one
+SELECT min(created_at)::timestamptz AS first_created_at,
+       max(created_at)::timestamptz AS last_created_at,
+       count(*)::int AS total
+FROM notifications
+WHERE project_id = $1 AND batch_id = $2
+`
+
+type NotificationBatchWindowParams struct {
+	ProjectID pgtype.UUID
+	BatchID   pgtype.UUID
+}
+
+type NotificationBatchWindowRow struct {
+	FirstCreatedAt pgtype.Timestamptz
+	LastCreatedAt  pgtype.Timestamptz
+	Total          int32
+}
+
+func (q *Queries) NotificationBatchWindow(ctx context.Context, arg NotificationBatchWindowParams) (NotificationBatchWindowRow, error) {
+	row := q.db.QueryRow(ctx, notificationBatchWindow, arg.ProjectID, arg.BatchID)
+	var i NotificationBatchWindowRow
+	err := row.Scan(&i.FirstCreatedAt, &i.LastCreatedAt, &i.Total)
+	return i, err
 }
 
 const notificationStatusCounts = `-- name: NotificationStatusCounts :many

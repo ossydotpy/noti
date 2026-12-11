@@ -18,7 +18,7 @@ SET status = 'cancelled',
     updated_at = now()
 WHERE id = $1 AND project_id = $2
   AND status IN ('pending', 'fanning_out')
-RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at
+RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id
 `
 
 type CancelBroadcastParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) CancelBroadcast(ctx context.Context, arg CancelBroadcastParams
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
@@ -95,6 +96,7 @@ func (q *Queries) CountBroadcastRecipientsAll(ctx context.Context, arg CountBroa
 const createBroadcast = `-- name: CreateBroadcast :one
 INSERT INTO broadcasts (
     project_id,
+    admin_key_id,
     audience_type,
     channels,
     priority,
@@ -114,26 +116,28 @@ INSERT INTO broadcasts (
 VALUES (
     $1,
     $2,
-    $3::jsonb,
-    $4,
+    $3,
+    $4::jsonb,
     $5,
-    $6::text,
+    $6,
     $7::text,
-    $8::jsonb,
-    $9::text,
-    $10::uuid,
-    $11::jsonb,
-    $12::timestamptz,
-    $13::text,
+    $8::text,
+    $9::jsonb,
+    $10::text,
+    $11::uuid,
+    $12::jsonb,
+    $13::timestamptz,
     $14::text,
-    $15::timestamptz,
-    $16::int
+    $15::text,
+    $16::timestamptz,
+    $17::int
 )
-RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at
+RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id
 `
 
 type CreateBroadcastParams struct {
 	ProjectID         pgtype.UUID
+	AdminKeyID        pgtype.UUID
 	AudienceType      string
 	Channels          []byte
 	Priority          string
@@ -154,6 +158,7 @@ type CreateBroadcastParams struct {
 func (q *Queries) CreateBroadcast(ctx context.Context, arg CreateBroadcastParams) (Broadcast, error) {
 	row := q.db.QueryRow(ctx, createBroadcast,
 		arg.ProjectID,
+		arg.AdminKeyID,
 		arg.AudienceType,
 		arg.Channels,
 		arg.Priority,
@@ -197,12 +202,65 @@ func (q *Queries) CreateBroadcast(ctx context.Context, arg CreateBroadcastParams
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AdminKeyID,
+	)
+	return i, err
+}
+
+const getAdminBroadcastByID = `-- name: GetAdminBroadcastByID :one
+SELECT b.id, b.project_id, b.audience_type, b.channels, b.priority, b.fallback_to_sms, b.title, b.body, b.data_payload, b.image_url, b.template_id, b.template_variables, b.scheduled_at, b.in_app_category, b.in_app_action_url, b.in_app_expires_at, b.status, b.audience_cutoff_at, b.expected_count, b.created_count, b.cursor_created_at, b.cursor_id, b.completed_at, b.created_at, b.updated_at, b.admin_key_id, ak.name AS admin_key_name
+FROM broadcasts b
+LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
+WHERE b.id = $1 AND b.project_id = $2
+`
+
+type GetAdminBroadcastByIDParams struct {
+	ID        pgtype.UUID
+	ProjectID pgtype.UUID
+}
+
+type GetAdminBroadcastByIDRow struct {
+	Broadcast    Broadcast
+	AdminKeyName pgtype.Text
+}
+
+func (q *Queries) GetAdminBroadcastByID(ctx context.Context, arg GetAdminBroadcastByIDParams) (GetAdminBroadcastByIDRow, error) {
+	row := q.db.QueryRow(ctx, getAdminBroadcastByID, arg.ID, arg.ProjectID)
+	var i GetAdminBroadcastByIDRow
+	err := row.Scan(
+		&i.Broadcast.ID,
+		&i.Broadcast.ProjectID,
+		&i.Broadcast.AudienceType,
+		&i.Broadcast.Channels,
+		&i.Broadcast.Priority,
+		&i.Broadcast.FallbackToSms,
+		&i.Broadcast.Title,
+		&i.Broadcast.Body,
+		&i.Broadcast.DataPayload,
+		&i.Broadcast.ImageUrl,
+		&i.Broadcast.TemplateID,
+		&i.Broadcast.TemplateVariables,
+		&i.Broadcast.ScheduledAt,
+		&i.Broadcast.InAppCategory,
+		&i.Broadcast.InAppActionUrl,
+		&i.Broadcast.InAppExpiresAt,
+		&i.Broadcast.Status,
+		&i.Broadcast.AudienceCutoffAt,
+		&i.Broadcast.ExpectedCount,
+		&i.Broadcast.CreatedCount,
+		&i.Broadcast.CursorCreatedAt,
+		&i.Broadcast.CursorID,
+		&i.Broadcast.CompletedAt,
+		&i.Broadcast.CreatedAt,
+		&i.Broadcast.UpdatedAt,
+		&i.Broadcast.AdminKeyID,
+		&i.AdminKeyName,
 	)
 	return i, err
 }
 
 const getBroadcastByID = `-- name: GetBroadcastByID :one
-SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at FROM broadcasts
+SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id FROM broadcasts
 WHERE id = $1 AND project_id = $2
 `
 
@@ -240,12 +298,13 @@ func (q *Queries) GetBroadcastByID(ctx context.Context, arg GetBroadcastByIDPara
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AdminKeyID,
 	)
 	return i, err
 }
 
 const getBroadcastByIDForUpdate = `-- name: GetBroadcastByIDForUpdate :one
-SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at FROM broadcasts
+SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id FROM broadcasts
 WHERE id = $1 AND project_id = $2
 FOR UPDATE
 `
@@ -284,8 +343,86 @@ func (q *Queries) GetBroadcastByIDForUpdate(ctx context.Context, arg GetBroadcas
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AdminKeyID,
 	)
 	return i, err
+}
+
+const listAdminBroadcastsCursor = `-- name: ListAdminBroadcastsCursor :many
+SELECT b.id, b.project_id, b.audience_type, b.channels, b.priority, b.fallback_to_sms, b.title, b.body, b.data_payload, b.image_url, b.template_id, b.template_variables, b.scheduled_at, b.in_app_category, b.in_app_action_url, b.in_app_expires_at, b.status, b.audience_cutoff_at, b.expected_count, b.created_count, b.cursor_created_at, b.cursor_id, b.completed_at, b.created_at, b.updated_at, b.admin_key_id, ak.name AS admin_key_name
+FROM broadcasts b
+LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
+WHERE b.project_id = $1
+  AND (NOT $2::boolean OR (b.created_at, b.id) < ($3::timestamptz, $4::uuid))
+ORDER BY b.created_at DESC, b.id DESC
+LIMIT $5::int
+`
+
+type ListAdminBroadcastsCursorParams struct {
+	ProjectID       pgtype.UUID
+	HasCursor       bool
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	LimitCount      int32
+}
+
+type ListAdminBroadcastsCursorRow struct {
+	Broadcast    Broadcast
+	AdminKeyName pgtype.Text
+}
+
+func (q *Queries) ListAdminBroadcastsCursor(ctx context.Context, arg ListAdminBroadcastsCursorParams) ([]ListAdminBroadcastsCursorRow, error) {
+	rows, err := q.db.Query(ctx, listAdminBroadcastsCursor,
+		arg.ProjectID,
+		arg.HasCursor,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.LimitCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdminBroadcastsCursorRow
+	for rows.Next() {
+		var i ListAdminBroadcastsCursorRow
+		if err := rows.Scan(
+			&i.Broadcast.ID,
+			&i.Broadcast.ProjectID,
+			&i.Broadcast.AudienceType,
+			&i.Broadcast.Channels,
+			&i.Broadcast.Priority,
+			&i.Broadcast.FallbackToSms,
+			&i.Broadcast.Title,
+			&i.Broadcast.Body,
+			&i.Broadcast.DataPayload,
+			&i.Broadcast.ImageUrl,
+			&i.Broadcast.TemplateID,
+			&i.Broadcast.TemplateVariables,
+			&i.Broadcast.ScheduledAt,
+			&i.Broadcast.InAppCategory,
+			&i.Broadcast.InAppActionUrl,
+			&i.Broadcast.InAppExpiresAt,
+			&i.Broadcast.Status,
+			&i.Broadcast.AudienceCutoffAt,
+			&i.Broadcast.ExpectedCount,
+			&i.Broadcast.CreatedCount,
+			&i.Broadcast.CursorCreatedAt,
+			&i.Broadcast.CursorID,
+			&i.Broadcast.CompletedAt,
+			&i.Broadcast.CreatedAt,
+			&i.Broadcast.UpdatedAt,
+			&i.Broadcast.AdminKeyID,
+			&i.AdminKeyName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBroadcastRecipientsAllBatch = `-- name: ListBroadcastRecipientsAllBatch :many
@@ -360,7 +497,7 @@ func (q *Queries) ListBroadcastRecipientsAllBatch(ctx context.Context, arg ListB
 }
 
 const listBroadcastsCursor = `-- name: ListBroadcastsCursor :many
-SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at FROM broadcasts
+SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id FROM broadcasts
 WHERE project_id = $1
   AND (NOT $2::boolean OR (created_at, id) < ($3::timestamptz, $4::uuid))
 ORDER BY created_at DESC, id DESC
@@ -416,6 +553,7 @@ func (q *Queries) ListBroadcastsCursor(ctx context.Context, arg ListBroadcastsCu
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AdminKeyID,
 		); err != nil {
 			return nil, err
 		}
@@ -428,7 +566,7 @@ func (q *Queries) ListBroadcastsCursor(ctx context.Context, arg ListBroadcastsCu
 }
 
 const listStuckBroadcasts = `-- name: ListStuckBroadcasts :many
-SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at FROM broadcasts
+SELECT id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id FROM broadcasts
 WHERE status IN ('pending', 'fanning_out')
   AND (scheduled_at IS NULL OR scheduled_at <= $1::timestamptz)
   AND updated_at < $1::timestamptz
@@ -482,6 +620,7 @@ func (q *Queries) ListStuckBroadcasts(ctx context.Context, arg ListStuckBroadcas
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AdminKeyID,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +662,7 @@ SET status = $1,
     completed_at = $7::timestamptz,
     updated_at = now()
 WHERE id = $8 AND project_id = $9
-RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at
+RETURNING id, project_id, audience_type, channels, priority, fallback_to_sms, title, body, data_payload, image_url, template_id, template_variables, scheduled_at, in_app_category, in_app_action_url, in_app_expires_at, status, audience_cutoff_at, expected_count, created_count, cursor_created_at, cursor_id, completed_at, created_at, updated_at, admin_key_id
 `
 
 type UpdateBroadcastProgressParams struct {
@@ -577,6 +716,7 @@ func (q *Queries) UpdateBroadcastProgress(ctx context.Context, arg UpdateBroadca
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AdminKeyID,
 	)
 	return i, err
 }

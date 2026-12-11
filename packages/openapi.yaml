@@ -1,5 +1,461 @@
 components:
   schemas:
+    AdminBroadcastListBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AdminBroadcastResponse'
+          type:
+            - array
+            - 'null'
+        next_cursor:
+          type:
+            - string
+            - 'null'
+      required:
+        - data
+        - next_cursor
+      type: object
+    AdminBroadcastResponse:
+      additionalProperties: false
+      properties:
+        admin_key_name:
+          type:
+            - string
+            - 'null'
+        audience_type:
+          type: string
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        completed_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        notifications_created:
+          format: int32
+          type: integer
+        priority:
+          enum:
+            - high
+            - normal
+          type: string
+        project_id:
+          type: string
+        scheduled_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        status:
+          enum:
+            - pending
+            - fanning_out
+            - completed
+            - failed
+            - cancelled
+          type: string
+        subscriber_count:
+          format: int32
+          type: integer
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - admin_key_name
+        - id
+        - project_id
+        - audience_type
+        - channels
+        - priority
+        - status
+        - subscriber_count
+        - notifications_created
+        - scheduled_at
+        - completed_at
+        - created_at
+        - updated_at
+      type: object
+    AdminChannelReadiness:
+      additionalProperties: false
+      properties:
+        channel:
+          enum:
+            - push
+            - sms
+            - in_app
+          type: string
+        configured:
+          type: boolean
+        recipient_count:
+          format: int64
+          type: integer
+      required:
+        - channel
+        - configured
+        - recipient_count
+      type: object
+    AdminNotificationDetailResponse:
+      additionalProperties: false
+      properties:
+        admin_key_name:
+          type:
+            - string
+            - 'null'
+        batch_id:
+          type: string
+        body:
+          type:
+            - string
+            - 'null'
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        completed_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        created_at:
+          format: date-time
+          type: string
+        data_payload:
+          additionalProperties: {}
+          type: object
+        deliveries:
+          items:
+            $ref: '#/components/schemas/DeliveryResponse'
+          type:
+            - array
+            - 'null'
+        delivery_count:
+          format: int32
+          type: integer
+        delivery_summary:
+          $ref: '#/components/schemas/DeliverySummaryResponse'
+        failure_count:
+          format: int32
+          type: integer
+        fallback_to_sms:
+          type: boolean
+        id:
+          type: string
+        image_url:
+          type:
+            - string
+            - 'null'
+        priority:
+          enum:
+            - high
+            - normal
+          type: string
+        project_id:
+          type: string
+        scheduled_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        status:
+          enum:
+            - scheduled
+            - pending
+            - processing
+            - completed
+            - failed
+          type: string
+        subscriber_external_id:
+          type: string
+        subscriber_id:
+          type: string
+        success_count:
+          format: int32
+          type: integer
+        template_id:
+          type:
+            - string
+            - 'null'
+        title:
+          type:
+            - string
+            - 'null'
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - delivery_summary
+        - deliveries
+        - subscriber_external_id
+        - batch_id
+        - admin_key_name
+        - id
+        - project_id
+        - subscriber_id
+        - channels
+        - priority
+        - status
+        - fallback_to_sms
+        - title
+        - body
+        - data_payload
+        - image_url
+        - template_id
+        - scheduled_at
+        - completed_at
+        - delivery_count
+        - success_count
+        - failure_count
+        - created_at
+        - updated_at
+      type: object
+    AdminNotificationListBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AdminNotificationResponse'
+          type:
+            - array
+            - 'null'
+        next_cursor:
+          type:
+            - string
+            - 'null'
+      required:
+        - data
+        - next_cursor
+      type: object
+    AdminNotificationResponse:
+      additionalProperties: false
+      properties:
+        admin_key_name:
+          type:
+            - string
+            - 'null'
+        batch_id:
+          type: string
+        body:
+          type:
+            - string
+            - 'null'
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        completed_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        created_at:
+          format: date-time
+          type: string
+        data_payload:
+          additionalProperties: {}
+          type: object
+        delivery_count:
+          format: int32
+          type: integer
+        failure_count:
+          format: int32
+          type: integer
+        fallback_to_sms:
+          type: boolean
+        id:
+          type: string
+        image_url:
+          type:
+            - string
+            - 'null'
+        priority:
+          enum:
+            - high
+            - normal
+          type: string
+        project_id:
+          type: string
+        scheduled_at:
+          format: date-time
+          type:
+            - string
+            - 'null'
+        status:
+          enum:
+            - scheduled
+            - pending
+            - processing
+            - completed
+            - failed
+          type: string
+        subscriber_external_id:
+          type: string
+        subscriber_id:
+          type: string
+        success_count:
+          format: int32
+          type: integer
+        template_id:
+          type:
+            - string
+            - 'null'
+        title:
+          type:
+            - string
+            - 'null'
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - subscriber_external_id
+        - batch_id
+        - admin_key_name
+        - id
+        - project_id
+        - subscriber_id
+        - channels
+        - priority
+        - status
+        - fallback_to_sms
+        - title
+        - body
+        - data_payload
+        - image_url
+        - template_id
+        - scheduled_at
+        - completed_at
+        - delivery_count
+        - success_count
+        - failure_count
+        - created_at
+        - updated_at
+      type: object
+    AdminSendAudience:
+      additionalProperties: false
+      properties:
+        subscriber_external_id:
+          type: string
+        topic_slug:
+          type: string
+        type:
+          enum:
+            - subscriber
+            - topic
+            - all
+          type: string
+      required:
+        - type
+      type: object
+    AdminSendPreviewBody:
+      additionalProperties: false
+      properties:
+        audience:
+          $ref: '#/components/schemas/AdminSendAudience'
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+      required:
+        - audience
+        - channels
+      type: object
+    AdminSendPreviewResponse:
+      additionalProperties: false
+      properties:
+        audience_count:
+          format: int64
+          type: integer
+        channels:
+          items:
+            $ref: '#/components/schemas/AdminChannelReadiness'
+          type:
+            - array
+            - 'null'
+        subscriber:
+          $ref: '#/components/schemas/AdminSubscriberReachability'
+      required:
+        - audience_count
+        - channels
+      type: object
+    AdminSubscriberReachability:
+      additionalProperties: false
+      properties:
+        exists:
+          type: boolean
+        has_phone:
+          type: boolean
+        has_push_device:
+          type: boolean
+      required:
+        - exists
+        - has_push_device
+        - has_phone
+      type: object
+    AdminTopicsSendResponse:
+      additionalProperties: false
+      properties:
+        batch_id:
+          type: string
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        notification_ids:
+          items:
+            type: string
+          type:
+            - array
+            - 'null'
+        subscriber_count:
+          format: int64
+          type: integer
+        topic_slug:
+          type: string
+      required:
+        - topic_slug
+        - channels
+        - subscriber_count
+        - notification_ids
+        - batch_id
+      type: object
     BroadcastAudienceInput:
       additionalProperties: false
       properties:
@@ -592,6 +1048,35 @@ components:
       required:
         - api_key
       type: object
+    NotificationBatchResponse:
+      additionalProperties: false
+      properties:
+        batch_id:
+          type: string
+        delivery_summary:
+          $ref: '#/components/schemas/DeliverySummaryResponse'
+        first_created_at:
+          format: date-time
+          type: string
+        last_created_at:
+          format: date-time
+          type: string
+        status_counts:
+          additionalProperties:
+            format: int64
+            type: integer
+          type: object
+        total:
+          format: int64
+          type: integer
+      required:
+        - batch_id
+        - first_created_at
+        - last_created_at
+        - total
+        - status_counts
+        - delivery_summary
+      type: object
     NotificationDetailResponse:
       additionalProperties: false
       properties:
@@ -1111,6 +1596,7 @@ components:
         scope:
           enum:
             - read
+            - send
             - full
           type: string
       required:
@@ -1530,6 +2016,43 @@ components:
         - created_at
         - updated_at
       type: object
+    TopicSendRequestBody:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        content:
+          $ref: '#/components/schemas/SendContent'
+        fallback_to_sms:
+          type: boolean
+        in_app:
+          $ref: '#/components/schemas/InAppOverrides'
+        priority:
+          default: normal
+          enum:
+            - high
+            - normal
+          type: string
+        scheduled_at:
+          format: date-time
+          type: string
+        template_id:
+          type: string
+        template_name:
+          type: string
+        template_variables:
+          additionalProperties: {}
+          description: Per-key overrides of the template's stored variables.
+          type: object
+      type: object
     TopicsSendResponse:
       additionalProperties: false
       properties:
@@ -1602,6 +2125,7 @@ components:
         scope:
           enum:
             - read
+            - send
             - full
           type: string
       required:
@@ -1797,6 +2321,256 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: Error
       summary: Revoke a project API key by prefix
+  /api/v1/admin/projects/{slug}/broadcasts:
+    get:
+      operationId: adminListBroadcasts
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBroadcastListBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List broadcasts in a project
+    post:
+      operationId: adminCreateBroadcast
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BroadcastRequestBody'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBroadcastResponse'
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Broadcast a notification to all subscribers
+  /api/v1/admin/projects/{slug}/broadcasts/{id}:
+    get:
+      operationId: adminGetBroadcast
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBroadcastResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get a broadcast
+  /api/v1/admin/projects/{slug}/broadcasts/{id}/cancel:
+    post:
+      operationId: adminCancelBroadcast
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBroadcastResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Cancel a broadcast
+  /api/v1/admin/projects/{slug}/notifications:
+    get:
+      operationId: adminListNotifications
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: channel
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: batch_id
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotificationListBody'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: List notifications in a project
+  /api/v1/admin/projects/{slug}/notifications/batches/{batch_id}:
+    get:
+      operationId: adminGetNotificationBatch
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: batch_id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationBatchResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get a notification batch summary
+  /api/v1/admin/projects/{slug}/notifications/send:
+    post:
+      operationId: adminSendNotification
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendRequestBody'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotificationResponse'
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Send a notification to one subscriber
+  /api/v1/admin/projects/{slug}/notifications/{id}:
+    get:
+      operationId: adminGetNotification
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotificationDetailResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Get a notification with redacted deliveries
   /api/v1/admin/projects/{slug}/providers:
     get:
       operationId: listAdminProviders
@@ -1954,6 +2728,35 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: Error
       summary: Send a test message through a provider
+  /api/v1/admin/projects/{slug}/send/preview:
+    post:
+      operationId: adminSendPreview
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSendPreviewBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSendPreviewResponse'
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Preview a send audience and channel reach
   /api/v1/admin/projects/{slug}/templates:
     get:
       operationId: listAdminTemplates
@@ -2123,6 +2926,40 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: Error
       summary: Update a topic in a project
+  /api/v1/admin/projects/{slug}/topics/{topic}/send:
+    post:
+      operationId: adminSendTopicNotification
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: topic
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicSendRequestBody'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTopicsSendResponse'
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Error
+      summary: Send a notification to a topic
   /api/v1/admin/provider-types:
     get:
       operationId: listAdminProviderTypes

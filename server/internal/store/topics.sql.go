@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countTopicAudience = `-- name: CountTopicAudience :one
+SELECT count(*)::int AS count FROM topic_subscriptions ts
+JOIN subscribers s ON s.id = ts.subscriber_id AND s.project_id = ts.project_id
+WHERE ts.project_id = $1
+  AND ts.topic_id = $2
+  AND ts.unsubscribed_at IS NULL
+  AND s.is_active
+`
+
+type CountTopicAudienceParams struct {
+	ProjectID pgtype.UUID
+	TopicID   pgtype.UUID
+}
+
+func (q *Queries) CountTopicAudience(ctx context.Context, arg CountTopicAudienceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countTopicAudience, arg.ProjectID, arg.TopicID)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTopicRecipients = `-- name: CountTopicRecipients :one
+SELECT count(*)::int AS count FROM topic_subscriptions ts
+JOIN subscribers s ON s.id = ts.subscriber_id AND s.project_id = ts.project_id
+WHERE ts.project_id = $1
+  AND ts.topic_id = $2
+  AND ts.unsubscribed_at IS NULL
+  AND s.is_active
+  AND (
+    $3::boolean
+    OR ($4::boolean AND s.phone_number IS NOT NULL AND s.phone_number <> '')
+    OR ($5::boolean AND EXISTS (SELECT 1 FROM devices d WHERE d.project_id = s.project_id AND d.subscriber_id = s.id AND d.is_active))
+  )
+`
+
+type CountTopicRecipientsParams struct {
+	ProjectID pgtype.UUID
+	TopicID   pgtype.UUID
+	HasInApp  bool
+	HasSms    bool
+	HasPush   bool
+}
+
+func (q *Queries) CountTopicRecipients(ctx context.Context, arg CountTopicRecipientsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countTopicRecipients,
+		arg.ProjectID,
+		arg.TopicID,
+		arg.HasInApp,
+		arg.HasSms,
+		arg.HasPush,
+	)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createTopic = `-- name: CreateTopic :one
 INSERT INTO topics (project_id, slug, name, description)
 VALUES (

@@ -1,6 +1,7 @@
 -- name: CreateBroadcast :one
 INSERT INTO broadcasts (
     project_id,
+    admin_key_id,
     audience_type,
     channels,
     priority,
@@ -19,6 +20,7 @@ INSERT INTO broadcasts (
 )
 VALUES (
     sqlc.arg(project_id),
+    sqlc.narg(admin_key_id),
     sqlc.arg(audience_type),
     sqlc.arg(channels)::jsonb,
     sqlc.arg(priority),
@@ -121,3 +123,18 @@ WHERE project_id = sqlc.arg(project_id)
   AND (NOT sqlc.arg(has_cursor)::boolean OR (created_at, id) < (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(limit_count)::int;
+
+-- name: ListAdminBroadcastsCursor :many
+SELECT sqlc.embed(b), ak.name AS admin_key_name
+FROM broadcasts b
+LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
+WHERE b.project_id = sqlc.arg(project_id)
+  AND (NOT sqlc.arg(has_cursor)::boolean OR (b.created_at, b.id) < (sqlc.narg(cursor_created_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY b.created_at DESC, b.id DESC
+LIMIT sqlc.arg(limit_count)::int;
+
+-- name: GetAdminBroadcastByID :one
+SELECT sqlc.embed(b), ak.name AS admin_key_name
+FROM broadcasts b
+LEFT JOIN admin_keys ak ON ak.id = b.admin_key_id
+WHERE b.id = sqlc.arg(id) AND b.project_id = sqlc.arg(project_id);

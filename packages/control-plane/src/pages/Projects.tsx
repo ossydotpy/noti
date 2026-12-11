@@ -3,10 +3,14 @@ import { CaretRight } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { createProject, listProjects } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
+import { canConfigure } from "../capabilities";
 import { Button, Card, PanelTitle, ErrorBanner, Field, MutedText, PageHeader, TextInput, errorMessage } from "../components/ui";
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const configureAllowed = canConfigure(session?.scope);
   const [creating, setCreating] = useState(false);
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
@@ -40,7 +44,7 @@ export function ProjectsPage() {
         title="Projects"
         caption="Each project is one app. Open a project to control how it sends messages."
         actions={
-          creating ? null : (
+          !configureAllowed || creating ? null : (
             <Button
               variant="primary"
               className="max-sm:w-full"
@@ -54,7 +58,7 @@ export function ProjectsPage() {
           )
         }
       />
-      {creating ? (
+      {configureAllowed && creating ? (
         <Card className="p-4">
           <PanelTitle>New project</PanelTitle>
           <form
@@ -97,7 +101,9 @@ export function ProjectsPage() {
         {projects.isLoading ? (
           <MutedText className="px-4 py-6">Loading projects...</MutedText>
         ) : (projects.data ?? []).length === 0 ? (
-          <MutedText className="px-4 py-6">{creating ? "Fill in the form above to add your first project." : "No projects yet. Use New project to add your first one."}</MutedText>
+          <MutedText className="px-4 py-6">
+            {creating ? "Fill in the form above to add your first project." : configureAllowed ? "No projects yet. Use New project to add your first one." : "No projects yet."}
+          </MutedText>
         ) : (
           <ul className="divide-y divide-white/[0.06]">
             {(projects.data ?? []).map((project) => (

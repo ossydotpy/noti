@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import { getInstanceHealth, getProject } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
+import { accessLabel } from "./capabilities";
 import { Button, DetailLink, MutedText, SectionHeader, StatRow } from "./components/ui";
 import { InstanceHealthPage } from "./pages/InstanceHealth";
 import { LoginPage } from "./pages/Login";
@@ -158,7 +159,7 @@ function Chrome() {
       <span className="truncate text-[13px] text-muted-foreground">{context}</span>
       <div className="ml-auto flex items-center gap-1">
         <InstanceStatus />
-        <span className="hidden px-1 text-[13px] text-faint sm:inline">{session?.scope === "full" ? "Full access" : "View only"}</span>
+        <span className="hidden px-1 text-[13px] text-faint sm:inline">{accessLabel(session?.scope)}</span>
       </div>
     </header>
   );
@@ -197,7 +198,7 @@ function Rail() {
       <section>
         <SectionHeader title="Session" caption={session ? `Signed in as ${session.name}` : "Signed out"} />
         <dl className="mt-4">
-          <StatRow label="Access" value={session?.scope === "full" ? "Full access" : "View only"} />
+          <StatRow label="Access" value={accessLabel(session?.scope)} />
           <StatRow label="Key" value={<span className="font-mono text-xs">{session?.prefix ?? "-"}</span>} />
           <StatRow label="Expires" value={session?.expires_at ? timeLeft(session.expires_at) : "-"} />
         </dl>
