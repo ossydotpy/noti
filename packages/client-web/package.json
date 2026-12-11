@@ -1,9 +1,14 @@
 {
   "name": "noti-client",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ossydotpy/noti.git",
+    "directory": "packages/client-web"
   },
   "files": [
     "dist/*.js",
