@@ -1,15 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
+import { MessagePreview } from "../components/MessagePreview";
 import { Badge, Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, Select, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
 
-export function TemplatesPanel({ slug }: { slug: string }) {
+type TemplateChannel = "*" | "push" | "sms";
+
+function channelFrom(value: string): TemplateChannel {
+  return value === "push" || value === "sms" ? value : "*";
+}
+
+export function TemplatesPanel({ slug, projectName }: { slug: string; projectName: string }) {
   const queryClient = useQueryClient();
   const [editingName, setEditingName] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [name, setName] = useState("");
-  const [channel, setChannel] = useState("*");
+  const [channel, setChannel] = useState<TemplateChannel>("*");
   const [description, setDescription] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -67,7 +74,7 @@ export function TemplatesPanel({ slug }: { slug: string }) {
     setEditingName(template.name);
     setIsNew(false);
     setName(template.name);
-    setChannel(template.channel);
+    setChannel(channelFrom(template.channel));
     setDescription(template.description ?? "");
     setTitle(typeof template.content?.["title"] === "string" ? template.content["title"] : "");
     setBody(typeof template.content?.["body"] === "string" ? template.content["body"] : "");
@@ -95,6 +102,9 @@ export function TemplatesPanel({ slug }: { slug: string }) {
     sample = { ...sample, subscriber: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.com", external_id: "user_123" } };
   }
 
+  const previewTitle = renderTemplateString(title, sample);
+  const previewBody = renderTemplateString(body, sample);
+
   const showForm = isNew || editingName !== null;
 
   return (
@@ -119,7 +129,7 @@ export function TemplatesPanel({ slug }: { slug: string }) {
                   <TextInput value={name} disabled={!isNew} onChange={(event) => setName(event.target.value)} required className="font-mono" />
                 </Field>
                 <Field label="Send by">
-                  <Select value={channel} onChange={(event) => setChannel(event.target.value)}>
+                  <Select value={channel} onChange={(event) => setChannel(channelFrom(event.target.value))}>
                     <option value="*">Push notifications and text messages</option>
                     <option value="push">Push notifications only</option>
                     <option value="sms">Text messages only</option>
@@ -167,8 +177,7 @@ export function TemplatesPanel({ slug }: { slug: string }) {
               <div className="rounded-md bg-[#1b1b1b] p-4 ring-1 ring-white/[0.06]">
                 <div className="text-[12px] font-[530] leading-4 text-faint">See how it will look</div>
                 <div className="mt-3">
-                  <div className="text-[13px] font-[530] leading-5 text-foreground">{renderTemplateString(title, sample) || <span className="text-faint">(no title)</span>}</div>
-                  <div className="mt-3 whitespace-pre-wrap text-[13px] leading-5 text-foreground-secondary">{renderTemplateString(body, sample)}</div>
+                  <MessagePreview appName={projectName} title={previewTitle} body={previewBody} imageUrl={imageUrl} channel={channel} />
                 </div>
               </div>
               <p className="text-[12px] leading-[18px] text-faint">
