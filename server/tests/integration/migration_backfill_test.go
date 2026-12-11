@@ -1,4 +1,5 @@
 // backfill covers more rows than one batch
+// broadcast child backfill reuses the broadcast id
 
 package integration_test
 
@@ -15,7 +16,7 @@ import (
 	"github.com/ossydotpy/noti/server/internal/migrate"
 )
 
-func TestSendingBackfillBatches(t *testing.T) {
+func TestSendingBackfillBatchesAndBroadcastChildren(t *testing.T) {
 	adminBase := os.Getenv("NOTI_TEST_DATABASE_URL")
 	if adminBase == "" {
 		t.Fatal("NOTI_TEST_DATABASE_URL must be set to a Postgres admin URL")

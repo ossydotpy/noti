@@ -1,4 +1,5 @@
 // send scope hides the new project control
+// full scope shows the new project control
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
