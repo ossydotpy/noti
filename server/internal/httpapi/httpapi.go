@@ -582,8 +582,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 	router.Group(func(r chi.Router) {
 		adminAuthenticated(r)
 		r.Use(adminSendScopeMiddleware)
+		r.Use(adminIdempotencyMiddleware(queries))
 		r.Use(adminSendRateLimitMiddleware(adminSendBucket))
-		r.Use(adminIdempotencyMiddleware)
 		adminSendGroup = r
 	})
 

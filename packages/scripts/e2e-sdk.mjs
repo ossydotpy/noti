@@ -1,4 +1,6 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { createServer as createHTTPServer } from "node:http";
 import { createServer } from "node:net";
 import { cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,6 +32,62 @@ function sleep(ms) {
   return new Promise((resolveSleep) => {
     setTimeout(resolveSleep, ms);
   });
+}
+
+async function waitUntil(condition, timeoutMs, message) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await condition()) {
+      return;
+    }
+    await sleep(100);
+  }
+  throw new Error(message);
+}
+
+async function waitEnabled(page, name) {
+  const locator = page.getByRole("button", { name });
+  await locator.waitFor();
+  await waitUntil(() => locator.isEnabled(), 15000, `button ${name} did not become enabled`);
+}
+
+async function startExpoUpstream() {
+  const requests = [];
+  const server = createHTTPServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk.toString();
+    });
+    request.on("end", () => {
+      requests.push({ headers: request.headers, body });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ data: [{ status: "ok", id: `ticket-ui-${requests.length}` }] }));
+    });
+  });
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  return {
+    url: `http://127.0.0.1:${address.port}/send`,
+    requests,
+    close: () => new Promise((resolveClose) => server.close(resolveClose)),
+  };
+}
+
+async function launchBrowser() {
+  const { chromium } = await import("playwright");
+  const candidates = [process.env.NOTI_E2E_CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].filter(
+    (candidate) => typeof candidate === "string" && candidate !== "",
+  );
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) {
+      continue;
+    }
+    try {
+      return await chromium.launch({ executablePath: candidate, args: ["--no-sandbox"] });
+    } catch {
+    }
+  }
+  return chromium.launch({ args: ["--no-sandbox"] });
 }
 
 function truncate(text) {
@@ -254,6 +312,7 @@ async function main() {
         NOTI_ENV: "dev",
         NOTI_SAT_SECRET: "e2e-sat-secret",
         NOTI_HTTP_ADDR: `127.0.0.1:${httpPort}`,
+        NOTI_E2E_EXPO_TOKEN: "e2e-expo-token",
       };
 
       await step("migrate", async () => {
@@ -399,6 +458,7 @@ async function main() {
         assert(feed2.data.length >= 1, `client feed after refresh length: expected at least 1, got ${feed2.data.length}`);
       });
 
+
       await step("admin-flow", async () => {
         const created = await execOk(binaryPath, ["admin", "create", "--name", "e2e-admin", "--scope", "full"], { cwd: workdir, env: serverEnv, encoding: "utf8" });
         const adminMatches = created.stdout.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("ns_admin_"));
@@ -520,6 +580,58 @@ async function main() {
         assertEqual(healthJson.status.database.reachable, true, "admin instance health database reachable");
         assertEqual(healthJson.doctor.ok, true, "admin instance health doctor ok");
       });
+      await step("ui-flow", async () => {
+        const upstream = await startExpoUpstream();
+        let browser = null;
+        try {
+          const providerResponse = await fetch(`${baseUrl}/api/v1/admin/projects/e2e/providers`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Cookie: adminCookie, "X-CSRF-Token": adminCsrf },
+            body: JSON.stringify({
+              type: "expo",
+              name: "ui-push",
+              priority: 1,
+              config: { endpoint: upstream.url, use_fcm_v1: false },
+              secret_env_refs: { access_token: "NOTI_E2E_EXPO_TOKEN" },
+            }),
+          });
+          assertEqual(providerResponse.status, 201, "ui expo provider create status");
+          browser = await launchBrowser();
+          const context = await browser.newContext();
+          const page = await context.newPage();
+          page.setDefaultTimeout(15000);
+          await page.goto(`${baseUrl}/admin`);
+          await page.getByLabel("Your sign-in key").fill(adminKey);
+          await page.getByRole("button", { name: "Sign in" }).click();
+          await page.getByRole("link", { name: /E2E/ }).click();
+          await page.getByLabel("Subscriber external ID").fill("e2e-user");
+          await page.getByLabel("Headline (optional)").fill("UI E2E title");
+          await page.getByLabel("Message", { exact: true }).fill("UI E2E body");
+          await waitEnabled(page, "Review and send");
+          await page.getByRole("button", { name: "Review and send" }).click();
+          await waitEnabled(page, "Send now");
+          await page.getByRole("button", { name: "Send now" }).click();
+          await page.getByText("Message sent to e2e-user").waitFor();
+          await page.getByText("Finished").first().waitFor();
+          await page.getByRole("link", { name: "See this send in Activity" }).click();
+          await page.getByRole("heading", { name: "Activity" }).waitFor();
+          await page.getByRole("button", { name: /e2e-user/ }).first().click();
+          await page.getByText("push", { exact: true }).waitFor();
+          await page.getByText("sent", { exact: true }).first().waitFor();
+          await waitUntil(() => upstream.requests.length > 0, 15000, "fake expo upstream received no push");
+          const sentRequest = upstream.requests[0];
+          const sentBody = JSON.parse(sentRequest.body);
+          assertEqual(sentBody.to, "ExponentPushToken[e2e-token]", "ui push target");
+          assertEqual(sentBody.title, "UI E2E title", "ui push title");
+          assertEqual(sentBody.body, "UI E2E body", "ui push body");
+          assertEqual(sentRequest.headers.authorization, "Bearer e2e-expo-token", "ui push authorization");
+        } finally {
+          if (browser !== null) {
+            await browser.close();
+          }
+          await upstream.close();
+        }
+      }, false, "built UI send through fake expo provider and Activity delivery");
     } catch (error) {
       if (!error || !error.e2eFatal) {
         failures.push("fatal");

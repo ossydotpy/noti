@@ -46,6 +46,32 @@ type SendRequestBody struct {
 	InApp                *InAppOverrides `json:"in_app,omitempty"`
 }
 
+type TopicSendRequestBody struct {
+	Channels          []string        `json:"channels,omitempty" enum:"push,sms,in_app"`
+	Content           *SendContent    `json:"content,omitempty"`
+	TemplateID        *string         `json:"template_id,omitempty"`
+	TemplateName      *string         `json:"template_name,omitempty"`
+	TemplateVariables map[string]any  `json:"template_variables,omitempty" doc:"Per-key overrides of the template's stored variables."`
+	Priority          *string         `json:"priority,omitempty" enum:"high,normal" default:"normal"`
+	FallbackToSMS     bool            `json:"fallback_to_sms,omitempty"`
+	ScheduledAt       *time.Time      `json:"scheduled_at,omitempty"`
+	InApp             *InAppOverrides `json:"in_app,omitempty"`
+}
+
+func (body TopicSendRequestBody) toSendRequestBody() SendRequestBody {
+	return SendRequestBody{
+		Channels:          body.Channels,
+		Content:           body.Content,
+		TemplateID:        body.TemplateID,
+		TemplateName:      body.TemplateName,
+		TemplateVariables: body.TemplateVariables,
+		Priority:          body.Priority,
+		FallbackToSMS:     body.FallbackToSMS,
+		ScheduledAt:       body.ScheduledAt,
+		InApp:             body.InApp,
+	}
+}
+
 type sendInput struct {
 	Body SendRequestBody
 }

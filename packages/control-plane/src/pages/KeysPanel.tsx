@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { createProjectAPIKey, listProjectAPIKeys, revokeProjectAPIKey, type ProjectAPIKey } from "../api/client";
 import { Button, Card, PanelTitle, ConfirmDialog, ErrorBanner, errorMessage, Field, formatDateTime, MutedText, NumberInput, TextInput } from "../components/ui";
 
-export function KeysPanel({ slug, canConfigure = true }: { slug: string; canConfigure?: boolean }) {
+export function KeysPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState("");

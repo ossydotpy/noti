@@ -48,6 +48,8 @@ export interface SendBody {
   };
 }
 
+export type TopicSendBody = Omit<SendBody, "subscriber_external_id">;
+
 export interface BroadcastBody {
   audience: { type: "all" };
   channels: SendChannel[];
@@ -299,7 +301,7 @@ export async function sendSubscriberNotification(slug: string, body: SendBody, i
   return request<AdminNotification>("POST", projectPath(slug, "/notifications/send"), body, idempotencyHeaders(idempotencyKey));
 }
 
-export async function sendTopicNotification(slug: string, topic: string, body: SendBody, idempotencyKey: string): Promise<AdminTopicsSendResult> {
+export async function sendTopicNotification(slug: string, topic: string, body: TopicSendBody, idempotencyKey: string): Promise<AdminTopicsSendResult> {
   return request<AdminTopicsSendResult>(
     "POST",
     projectPath(slug, `/topics/${encodeURIComponent(topic)}/send`),

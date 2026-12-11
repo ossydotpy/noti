@@ -32,7 +32,7 @@ type adminSendSubscriberOutput struct {
 type adminSendTopicInput struct {
 	Slug  string `path:"slug"`
 	Topic string `path:"topic"`
-	Body  SendRequestBody
+	Body  TopicSendRequestBody
 }
 
 type adminSendTopicOutput struct {
@@ -367,7 +367,7 @@ func registerAdminSendingHandlers(sendAPI huma.API, readAPI huma.API, deps Route
 		if err != nil {
 			return nil, err
 		}
-		status, rawBody, err := sendTopicNotification(ctx, deps, project.ID, sendActor{AdminKeyID: identity.KeyID}, input.Topic, input.Body, func(topicSlug string, channels []string, batchID pgtype.UUID, notifications []store.Notification) ([]byte, error) {
+		status, rawBody, err := sendTopicNotification(ctx, deps, project.ID, sendActor{AdminKeyID: identity.KeyID}, input.Topic, input.Body.toSendRequestBody(), func(topicSlug string, channels []string, batchID pgtype.UUID, notifications []store.Notification) ([]byte, error) {
 			response := AdminTopicsSendResponse{
 				TopicSlug:       topicSlug,
 				Channels:        append([]string(nil), channels...),

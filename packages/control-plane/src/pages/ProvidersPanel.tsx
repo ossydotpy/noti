@@ -28,7 +28,7 @@ function channelLabel(channel: string): string {
   return humanizeName(channel);
 }
 
-export function ProvidersPanel({ slug, canConfigure = true }: { slug: string; canConfigure?: boolean }) {
+export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Provider | null>(null);
   const [adding, setAdding] = useState(false);

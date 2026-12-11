@@ -3,10 +3,12 @@
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS batch_id UUID;
 ALTER TABLE notifications ALTER COLUMN batch_id SET DEFAULT gen_random_uuid();
 
+DROP PROCEDURE IF EXISTS noti_backfill_notification_batches(INT);
+
 -- +goose StatementBegin
-DO $$
+CREATE PROCEDURE noti_backfill_notification_batches(batch_size INT)
+LANGUAGE plpgsql AS $$
 DECLARE
-    batch_size INT := 1000;
     changed INT;
 BEGIN
     LOOP
@@ -16,10 +18,15 @@ BEGIN
             SELECT id FROM notifications WHERE batch_id IS NULL LIMIT batch_size
         );
         GET DIAGNOSTICS changed = ROW_COUNT;
+        COMMIT;
         EXIT WHEN changed = 0;
     END LOOP;
 END $$;
 -- +goose StatementEnd
+
+CALL noti_backfill_notification_batches(1000);
+
+DROP PROCEDURE IF EXISTS noti_backfill_notification_batches(INT);
 
 -- +goose StatementBegin
 DO $$
@@ -48,6 +55,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_project_timeline ON no
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_notifications_project_batch ON notifications (project_id, batch_id);
 
 -- +goose Down
+DROP PROCEDURE IF EXISTS noti_backfill_notification_batches(INT);
 DROP INDEX CONCURRENTLY IF EXISTS idx_notifications_project_batch;
 DROP INDEX CONCURRENTLY IF EXISTS idx_notifications_project_timeline;
 

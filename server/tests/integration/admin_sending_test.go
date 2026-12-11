@@ -7,6 +7,9 @@
 // topic send creates one notification per active subscriber sharing batch and admin key
 // empty topic send returns 202 with zero recipients and no batch rows
 // idempotency replay returns stored response creates nothing conflict 409 and new key new batch
+// idempotent replay succeeds after the send rate limit is exhausted
+// idempotent replay returns the stored response after the subscriber becomes inactive
+// topic send contract omits subscriber_external_id
 // admin validation matches runtime field keys for unknown subscriber template channel provider and content
 // topic preview audience count matches created rows and recipient count counts reachable subscribers
 // push deliveries count active devices and fallback creates sms after terminal push failure
@@ -15,7 +18,11 @@
 // broadcast records actor on broadcast and children
 // cancel stops broadcast fan out
 // notification list is project scoped newest first cursor stable and filters narrow
+// notification list rejects an invalid limit status channel batch cursor
+// notification detail returns 404 for an unknown id
 // batch summary counts match rows and unknown batch is 404
+// broadcast list rejects an invalid limit or cursor
+// broadcast detail returns 404 for an unknown id
 // admin responses redact delivery targets error text secrets and subscriber profile values
 // send per minute limit returns 429 with retry after and preview is exempt
 // cli creates a send scoped admin key that sends
@@ -348,6 +355,73 @@ func TestAdminSending(t *testing.T) {
 		}
 	})
 
+	t.Run("idempotent replay succeeds after the send rate limit is exhausted", func(t *testing.T) {
+		replayKey, _ := seedAdminKeyRow(t, f.queries, "replay-limit-key", "full", pgtype.Timestamptz{}, pgtype.Timestamptz{})
+		limitedRiver, err := river.NewClient(riverpgxv5.New(f.pool), &river.Config{SkipUnknownJobCheck: true})
+		if err != nil {
+			t.Fatalf("construct replay river client: %v", err)
+		}
+		limitedServer := httptest.NewServer(httpapi.NewRouter(httpapi.RouterDeps{Pool: f.pool, Queries: f.queries, RiverClient: limitedRiver, Registry: f.registry(), SATSecret: testSATSecret, RateLimits: httpapi.RateLimits{MintPerMin: 100000, RefreshPerMin: 100000, FeedPerMin: 100000, SendPerMin: 1}}))
+		defer limitedServer.Close()
+		payload := []byte(`{"subscriber_external_id":"alice","channels":["in_app"],"content":{"body":"Replay limit"}}`)
+		headers := map[string]string{"Idempotency-Key": "replay-limit-1"}
+		before := sendingCount(t, f.pool, "notifications", f.mainProject.ID)
+		status, _, first := doRequest(t, f.client, http.MethodPost, limitedServer.URL+"/api/v1/admin/projects/send-app/notifications/send", replayKey, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("replay limit first send: got status %d, want 202 (%s)", status, first)
+		}
+		status, _, replay := doRequest(t, f.client, http.MethodPost, limitedServer.URL+"/api/v1/admin/projects/send-app/notifications/send", replayKey, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("replay after rate limit: got status %d, want 202 (%s)", status, replay)
+		}
+		if string(replay) != string(first) {
+			t.Fatalf("replay after rate limit body differs: first %s replay %s", first, replay)
+		}
+		if after := sendingCount(t, f.pool, "notifications", f.mainProject.ID); after != before+1 {
+			t.Fatalf("replay after rate limit rows: got %d, want %d", after, before+1)
+		}
+		status, header, body := doRequest(t, f.client, http.MethodPost, limitedServer.URL+"/api/v1/admin/projects/send-app/notifications/send", replayKey, payload, map[string]string{"Idempotency-Key": "replay-limit-2"})
+		if status != http.StatusTooManyRequests {
+			t.Fatalf("new key after exhausted bucket: got status %d, want 429 (%s)", status, body)
+		}
+		if header.Get("Retry-After") == "" {
+			t.Fatalf("new key after exhausted bucket missing Retry-After (%s)", body)
+		}
+	})
+
+	t.Run("idempotent replay returns the stored response after the subscriber becomes inactive", func(t *testing.T) {
+		stateProject := sendingProject(t, f.queries, "state-app", "State App")
+		sendingSubscriber(t, f.pool, stateProject.ID, "state-user", "", "", "", "", true)
+		payload := []byte(`{"subscriber_external_id":"state-user","channels":["in_app"],"content":{"body":"State replay"}}`)
+		headers := map[string]string{"Idempotency-Key": "state-replay-1"}
+		before := sendingCount(t, f.pool, "notifications", stateProject.ID)
+		status, _, first := f.request(http.MethodPost, "/api/v1/admin/projects/state-app/notifications/send", f.fullKey, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("state replay first send: got status %d, want 202 (%s)", status, first)
+		}
+		if _, err := f.pool.Exec(context.Background(), `UPDATE subscribers SET is_active = false WHERE project_id = $1 AND external_id = 'state-user'`, stateProject.ID); err != nil {
+			t.Fatalf("deactivate state subscriber: %v", err)
+		}
+		status, _, replay := f.request(http.MethodPost, "/api/v1/admin/projects/state-app/notifications/send", f.fullKey, payload, headers)
+		if status != http.StatusAccepted {
+			t.Fatalf("replay after subscriber inactive: got status %d, want 202 (%s)", status, replay)
+		}
+		if string(replay) != string(first) {
+			t.Fatalf("replay after subscriber inactive body differs: first %s replay %s", first, replay)
+		}
+		if after := sendingCount(t, f.pool, "notifications", stateProject.ID); after != before+1 {
+			t.Fatalf("replay after subscriber inactive rows: got %d, want %d", after, before+1)
+		}
+		status, header, body := f.request(http.MethodPost, "/api/v1/admin/projects/state-app/notifications/send", f.fullKey, payload, map[string]string{"Idempotency-Key": "state-replay-2"})
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("new key after subscriber inactive: got status %d, want 422 (%s)", status, body)
+		}
+		fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+		if _, present := fields["subscriber_external_id"]; !present {
+			t.Fatalf("new key after subscriber inactive: fields missing subscriber_external_id (%s)", body)
+		}
+	})
+
 	t.Run("admin validation matches runtime field keys for unknown subscriber template channel provider and content", func(t *testing.T) {
 		cases := []struct {
 			label  string
@@ -372,6 +446,28 @@ func TestAdminSending(t *testing.T) {
 					t.Fatalf("%s: fields missing %q (%s)", entry.label, field, body)
 				}
 			}
+		}
+	})
+
+	t.Run("topic send contract omits subscriber_external_id", func(t *testing.T) {
+		status, _, body := f.request(http.MethodGet, "/openapi.json", "", nil, nil)
+		if status != http.StatusOK {
+			t.Fatalf("openapi: got status %d, want 200 (%s)", status, body)
+		}
+		spec := decodeObject(t, body)
+		components := decodeObjectValue(t, spec["components"])
+		schemas := decodeObjectValue(t, components["schemas"])
+		topic, present := schemas["TopicSendRequestBody"]
+		if !present {
+			t.Fatalf("openapi has no TopicSendRequestBody schema (%s)", body)
+		}
+		topicSchema := decodeObjectValue(t, topic)
+		properties := decodeObjectValue(t, topicSchema["properties"])
+		if _, found := properties["subscriber_external_id"]; found {
+			t.Fatalf("TopicSendRequestBody exposes subscriber_external_id (%s)", body)
+		}
+		if _, found := properties["channels"]; !found {
+			t.Fatalf("TopicSendRequestBody missing channels (%s)", body)
 		}
 	})
 
@@ -476,10 +572,18 @@ func TestAdminSending(t *testing.T) {
 			t.Fatalf("admin broadcast create: got status %d, want 202 (%s)", status, body)
 		}
 		decoded := decodeObject(t, body)
-		broadcastID := stringField(t, decoded, "id")
 		if decoded["subscriber_count"] != float64(4) {
 			t.Fatalf("broadcast subscriber_count: got %v, want preview audience_count 4 (%s)", decoded["subscriber_count"], body)
 		}
+	})
+
+	t.Run("broadcast records actor on broadcast and children", func(t *testing.T) {
+		status, _, body := f.request(http.MethodPost, "/api/v1/admin/projects/send-app/broadcasts", f.sendKey, []byte(`{"audience":{"type":"all"},"channels":["in_app"],"content":{"title":"Actor","body":"Actor broadcast"}}`), map[string]string{"Idempotency-Key": "broadcast-actor-1"})
+		if status != http.StatusAccepted {
+			t.Fatalf("admin actor broadcast create: got status %d, want 202 (%s)", status, body)
+		}
+		decoded := decodeObject(t, body)
+		broadcastID := stringField(t, decoded, "id")
 		if decoded["admin_key_name"] != f.sendRow.Name {
 			t.Fatalf("broadcast admin_key_name: got %v, want %s (%s)", decoded["admin_key_name"], f.sendRow.Name, body)
 		}
@@ -634,6 +738,40 @@ func TestAdminSending(t *testing.T) {
 		}
 	})
 
+	t.Run("notification list rejects an invalid limit status channel batch cursor", func(t *testing.T) {
+		cases := []struct {
+			query string
+			field string
+		}{
+			{"limit=0", "limit"},
+			{"limit=101", "limit"},
+			{"limit=abc", "limit"},
+			{"status=bogus", "status"},
+			{"channel=fax", "channel"},
+			{"batch_id=not-a-uuid", "batch_id"},
+			{"cursor=not-a-cursor", "cursor"},
+		}
+		for _, entry := range cases {
+			status, header, body := f.request(http.MethodGet, "/api/v1/admin/projects/send-app/notifications?"+entry.query, f.readKey, nil, nil)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("notification list %s: got status %d, want 422 (%s)", entry.query, status, body)
+			}
+			fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+			if _, present := fields[entry.field]; !present {
+				t.Fatalf("notification list %s: fields missing %q (%s)", entry.query, entry.field, body)
+			}
+		}
+	})
+
+	t.Run("notification detail returns 404 for an unknown id", func(t *testing.T) {
+		for _, id := range []string{f.missingBatch, "not-a-uuid"} {
+			status, _, body := f.request(http.MethodGet, "/api/v1/admin/projects/send-app/notifications/"+id, f.readKey, nil, nil)
+			if status != http.StatusNotFound {
+				t.Fatalf("notification detail %s: got status %d, want 404 (%s)", id, status, body)
+			}
+		}
+	})
+
 	t.Run("batch summary counts match rows and unknown batch is 404", func(t *testing.T) {
 		status, _, body := f.request(http.MethodPost, "/api/v1/admin/projects/send-app/topics/news/send", f.fullKey, []byte(`{"channels":["push"],"content":{"title":"Batch","body":"Batch summary"}}`), map[string]string{"Idempotency-Key": "batch-summary-1"})
 		if status != http.StatusAccepted {
@@ -663,6 +801,37 @@ func TestAdminSending(t *testing.T) {
 		status, _, body = f.request(http.MethodGet, "/api/v1/admin/projects/send-app/notifications/batches/"+f.missingBatch, f.readKey, nil, nil)
 		if status != http.StatusNotFound {
 			t.Fatalf("unknown batch summary: got status %d, want 404 (%s)", status, body)
+		}
+	})
+
+	t.Run("broadcast list rejects an invalid limit or cursor", func(t *testing.T) {
+		cases := []struct {
+			query string
+			field string
+		}{
+			{"limit=0", "limit"},
+			{"limit=101", "limit"},
+			{"limit=abc", "limit"},
+			{"cursor=not-a-cursor", "cursor"},
+		}
+		for _, entry := range cases {
+			status, header, body := f.request(http.MethodGet, "/api/v1/admin/projects/send-app/broadcasts?"+entry.query, f.readKey, nil, nil)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("broadcast list %s: got status %d, want 422 (%s)", entry.query, status, body)
+			}
+			fields := problemFields(t, header, body, http.StatusUnprocessableEntity, "validation_failed")
+			if _, present := fields[entry.field]; !present {
+				t.Fatalf("broadcast list %s: fields missing %q (%s)", entry.query, entry.field, body)
+			}
+		}
+	})
+
+	t.Run("broadcast detail returns 404 for an unknown id", func(t *testing.T) {
+		for _, id := range []string{f.missingBatch, "not-a-uuid"} {
+			status, _, body := f.request(http.MethodGet, "/api/v1/admin/projects/send-app/broadcasts/"+id, f.readKey, nil, nil)
+			if status != http.StatusNotFound {
+				t.Fatalf("broadcast detail %s: got status %d, want 404 (%s)", id, status, body)
+			}
 		}
 	})
 

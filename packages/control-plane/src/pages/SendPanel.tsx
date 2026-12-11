@@ -198,7 +198,12 @@ export function SendPanel({ slug, projectName, canSend }: { slug: string; projec
     enabled: step === "review" && audienceValid && effectiveChannels.length > 0,
   });
 
-  const smsReach = reviewPreview.data?.channels?.find((entry) => entry.channel === "sms")?.recipient_count ?? 0;
+  const smsSelected = effectiveChannels.includes("sms");
+  const smsReach = smsSelected ? reviewPreview.data?.channels?.find((entry) => entry.channel === "sms")?.recipient_count ?? 0 : 0;
+  const fallbackSMSReach =
+    !smsSelected && fallbackToSMS && effectiveChannels.includes("push")
+      ? probe.data?.channels?.find((entry) => entry.channel === "sms")?.recipient_count ?? 0
+      : 0;
   const everyoneConfirmed = audience !== "all" || confirmSlug.trim() === slug;
   const canSubmit = step === "review" && canReview && everyoneConfirmed && idempotencyKey !== null && !dataPayloadError;
 
@@ -358,6 +363,21 @@ export function SendPanel({ slug, projectName, canSend }: { slug: string; projec
     enabled: broadcastResultID !== null,
     refetchInterval: (query) => (isTerminalBroadcast(query.state.data?.status) ? false : 1500),
   });
+  const currentBroadcast = broadcastResult.data ?? (result?.kind === "broadcast" ? result.broadcast : undefined);
+  const broadcastFanOutTerminal = currentBroadcast ? isTerminalBroadcast(currentBroadcast.status) : false;
+  const broadcastBatchResult = useQuery({
+    queryKey: ["send-result-broadcast-batch", slug, broadcastResultID ?? ""],
+    queryFn: () => getNotificationBatch(slug, broadcastResultID ?? ""),
+    enabled: broadcastResultID !== null && broadcastFanOutTerminal && (currentBroadcast?.notifications_created ?? 0) > 0,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) {
+        return 1500;
+      }
+      const pending = (data.status_counts["scheduled"] ?? 0) + (data.status_counts["pending"] ?? 0) + (data.status_counts["processing"] ?? 0);
+      return pending === 0 ? false : 1500;
+    },
+  });
 
   if (!canSend) {
     return <MutedText>This key cannot send messages.</MutedText>;
@@ -371,6 +391,7 @@ export function SendPanel({ slug, projectName, canSend }: { slug: string; projec
         notification={notificationResult.data}
         batch={batchResult.data}
         broadcast={broadcastResult.data}
+        broadcastBatch={broadcastBatchResult.data}
         onSendAnother={sendAnother}
       />
     );
@@ -411,6 +432,11 @@ export function SendPanel({ slug, projectName, canSend }: { slug: string; projec
             {smsReach > 0 ? (
               <div className="rounded-md bg-[#f5c451]/10 px-3 py-2 text-[13px] leading-5 text-[#f5c451] ring-1 ring-[#f5c451]/25">
                 This sends {smsReach} text message{smsReach === 1 ? "" : "s"}. Text messages cost money.
+              </div>
+            ) : null}
+            {fallbackSMSReach > 0 ? (
+              <div className="rounded-md bg-[#f5c451]/10 px-3 py-2 text-[13px] leading-5 text-[#f5c451] ring-1 ring-[#f5c451]/25">
+                If push fails, this can send up to {fallbackSMSReach} text message{fallbackSMSReach === 1 ? "" : "s"}. Text messages cost money.
               </div>
             ) : null}
             {audience === "all" ? (
@@ -658,6 +684,7 @@ function SendResultView({
   notification,
   batch,
   broadcast,
+  broadcastBatch,
   onSendAnother,
 }: {
   slug: string;
@@ -665,6 +692,7 @@ function SendResultView({
   notification: AdminNotificationDetail | undefined;
   batch: NotificationBatch | undefined;
   broadcast: AdminBroadcast | undefined;
+  broadcastBatch: NotificationBatch | undefined;
   onSendAnother: () => void;
 }) {
   let created = 0;
@@ -674,6 +702,7 @@ function SendResultView({
   let batchID: string | null = null;
   let headline = "";
   let detail = "";
+  let fanOutTerminal = false;
 
   if (result.kind === "subscriber") {
     const current = notification;
@@ -705,15 +734,31 @@ function SendResultView({
   } else {
     const current = broadcast ?? result.broadcast;
     headline = "Message sent to everyone";
-    created = current.notifications_created;
-    queued = current.status === "pending" || current.status === "fanning_out" ? Math.max(current.subscriber_count - current.notifications_created, 0) : 0;
-    delivered = current.status === "completed" ? current.notifications_created : 0;
-    failed = current.status === "failed" ? current.notifications_created : 0;
-    detail = `Status: ${current.status}. Created ${current.notifications_created} of ${current.subscriber_count}.`;
     batchID = current.id;
+    fanOutTerminal = isTerminalBroadcast(current.status);
+    if (broadcastBatch) {
+      created = broadcastBatch.total;
+      queued = (broadcastBatch.status_counts["scheduled"] ?? 0) + (broadcastBatch.status_counts["pending"] ?? 0) + (broadcastBatch.status_counts["processing"] ?? 0);
+      delivered = broadcastBatch.status_counts["completed"] ?? 0;
+      failed = broadcastBatch.status_counts["failed"] ?? 0;
+      detail = queued === 0 ? "Delivery has finished." : "Deliveries are in progress.";
+    } else if (fanOutTerminal) {
+      created = current.notifications_created;
+      queued = created;
+      detail = "Fan-out has finished. Loading delivery results.";
+    } else {
+      created = current.notifications_created;
+      queued = Math.max(current.subscriber_count - current.notifications_created, 0);
+      detail = `Fan-out in progress: created ${current.notifications_created} of ${current.subscriber_count}.`;
+    }
   }
 
-  const terminal = result.kind === "subscriber" ? isTerminalNotification(notification?.status) : result.kind === "topic" ? queued === 0 : isTerminalBroadcast(broadcast?.status ?? result.broadcast.status);
+  const terminal =
+    result.kind === "subscriber"
+      ? isTerminalNotification(notification?.status)
+      : result.kind === "topic"
+        ? queued === 0
+        : fanOutTerminal && (created === 0 || (broadcastBatch !== undefined && queued === 0));
   const showActivityLink = batchID !== null && created > 0;
 
   return (

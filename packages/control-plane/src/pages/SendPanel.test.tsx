@@ -3,12 +3,16 @@
 // everyone send requires the project slug
 // retry after network failure reuses the idempotency key
 // empty topic result is terminal without a batch request or activity link
+// broadcast result counts deliveries from the batch summary
+// fallback sms warning uses the potential fallback reach
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createAdminBroadcast,
+  getAdminBroadcast,
   getAdminNotification,
   getNotificationBatch,
   listTemplates,
@@ -16,8 +20,10 @@ import {
   previewSend,
   sendSubscriberNotification,
   sendTopicNotification,
+  type AdminBroadcast,
   type AdminNotification,
   type AdminNotificationDetail,
+  type NotificationBatch,
   type SendPreview,
 } from "../api/client";
 import { SendPanel } from "./SendPanel";
@@ -166,6 +172,56 @@ describe("SendPanel", () => {
     const secondKey = vi.mocked(sendSubscriberNotification).mock.calls[1][2];
     expect(typeof firstKey).toBe("string");
     expect(secondKey).toBe(firstKey);
+  });
+
+  it("counts broadcast deliveries from the batch summary", async () => {
+    vi.mocked(previewSend).mockResolvedValue(
+      previewResponse([
+        { channel: "push", configured: true, recipient_count: 2 },
+        { channel: "sms", configured: true, recipient_count: 2 },
+        { channel: "in_app", configured: true, recipient_count: 2 },
+      ], 2),
+    );
+    const broadcast = {
+      id: "broadcast-1",
+      status: "completed",
+      notifications_created: 2,
+      subscriber_count: 2,
+      admin_key_name: "full-key",
+    } as unknown as AdminBroadcast;
+    vi.mocked(createAdminBroadcast).mockResolvedValue(broadcast);
+    vi.mocked(getAdminBroadcast).mockResolvedValue(broadcast);
+    vi.mocked(getNotificationBatch).mockResolvedValue({
+      batch_id: "broadcast-1",
+      first_created_at: new Date().toISOString(),
+      last_created_at: new Date().toISOString(),
+      total: 2,
+      status_counts: { scheduled: 0, pending: 0, processing: 0, completed: 1, failed: 1 },
+      delivery_summary: { total: 2, pending: 0, sent: 1, delivered: 0, failed: 1 },
+    } as NotificationBatch);
+    renderPanel();
+    fireEvent.click(screen.getByLabelText(/^Everyone/));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello all" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Review and send" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Review and send" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send now" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Type acme to confirm"), { target: { value: "acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+    await waitFor(() => expect(screen.getByText("Message sent to everyone")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Delivered")).toBeTruthy());
+    const delivered = screen.getByText("Delivered").parentElement;
+    const failed = screen.getByText("Failed").parentElement;
+    expect(delivered?.textContent?.replace("Delivered", "")).toBe("1");
+    expect(failed?.textContent?.replace("Failed", "")).toBe("1");
+    await waitFor(() => expect(vi.mocked(getNotificationBatch)).toHaveBeenCalledWith("acme", "broadcast-1"));
+  });
+
+  it("shows the fallback sms warning from the potential fallback reach", async () => {
+    renderPanel();
+    await fillSubscriberMessage();
+    fireEvent.click(screen.getByLabelText(/^Send a text message if push fails/));
+    fireEvent.click(screen.getByRole("button", { name: "Review and send" }));
+    await waitFor(() => expect(screen.getByText(/If push fails, this can send up to 1 text message/)).toBeTruthy());
   });
 
   it("shows an empty topic result as finished without polling the batch or linking activity", async () => {

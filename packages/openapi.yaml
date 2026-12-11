@@ -2016,6 +2016,43 @@ components:
         - created_at
         - updated_at
       type: object
+    TopicSendRequestBody:
+      additionalProperties: false
+      properties:
+        channels:
+          items:
+            enum:
+              - push
+              - sms
+              - in_app
+            type: string
+          type:
+            - array
+            - 'null'
+        content:
+          $ref: '#/components/schemas/SendContent'
+        fallback_to_sms:
+          type: boolean
+        in_app:
+          $ref: '#/components/schemas/InAppOverrides'
+        priority:
+          default: normal
+          enum:
+            - high
+            - normal
+          type: string
+        scheduled_at:
+          format: date-time
+          type: string
+        template_id:
+          type: string
+        template_name:
+          type: string
+        template_variables:
+          additionalProperties: {}
+          description: Per-key overrides of the template's stored variables.
+          type: object
+      type: object
     TopicsSendResponse:
       additionalProperties: false
       properties:
@@ -2907,7 +2944,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SendRequestBody'
+              $ref: '#/components/schemas/TopicSendRequestBody'
         required: true
       responses:
         '202':

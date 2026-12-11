@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { createTopic, listTopics, updateTopic, type Topic } from "../api/client";
 import { Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextInput } from "../components/ui";
 
-export function TopicsPanel({ slug, canConfigure = true }: { slug: string; canConfigure?: boolean }) {
+export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [topicSlug, setTopicSlug] = useState("");

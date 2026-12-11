@@ -1494,6 +1494,25 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        TopicSendRequestBody: {
+            channels?: ("push" | "sms" | "in_app")[] | null;
+            content?: components["schemas"]["SendContent"];
+            fallback_to_sms?: boolean;
+            in_app?: components["schemas"]["InAppOverrides"];
+            /**
+             * @default normal
+             * @enum {string}
+             */
+            priority: "high" | "normal";
+            /** Format: date-time */
+            scheduled_at?: string;
+            template_id?: string;
+            template_name?: string;
+            /** @description Per-key overrides of the template's stored variables. */
+            template_variables?: {
+                [key: string]: unknown;
+            };
+        };
         TopicsSendResponse: {
             channels: ("push" | "sms" | "in_app")[] | null;
             notification_ids: string[] | null;
@@ -2471,7 +2490,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SendRequestBody"];
+                "application/json": components["schemas"]["TopicSendRequestBody"];
             };
         };
         responses: {

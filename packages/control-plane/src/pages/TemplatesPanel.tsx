@@ -45,7 +45,7 @@ function FormSection({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-export function TemplatesPanel({ slug, projectName, canConfigure = true }: { slug: string; projectName: string; canConfigure?: boolean }) {
+export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: string; projectName: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
   const [editingName, setEditingName] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
