@@ -38,7 +38,7 @@ from noti import (
 from conftest import API_KEY, body_of, json_response
 
 CORPUS = json.loads(
-    (Path(__file__).resolve().parents[2] / "packages" / "fixtures" / "mappers.json").read_text(encoding="utf-8")
+    (Path(__file__).resolve().parents[3] / "packages" / "fixtures" / "mappers.json").read_text(encoding="utf-8")
 )
 CASES = CORPUS["cases"]
 

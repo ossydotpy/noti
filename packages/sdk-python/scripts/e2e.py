@@ -49,7 +49,7 @@ def run_ok(args, cwd=None, env=None, timeout=180):
 
 
 def main():
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = Path(__file__).resolve().parents[3]
     server_dir = repo_root / "server"
     failures = []
     temp_dirs = []

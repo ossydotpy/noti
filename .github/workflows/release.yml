@@ -22,7 +22,7 @@ jobs:
           versions = {
               "packages/sdk-ts/package.json": json.loads(pathlib.Path("packages/sdk-ts/package.json").read_text())["version"],
               "packages/client-web/package.json": json.loads(pathlib.Path("packages/client-web/package.json").read_text())["version"],
-              "sdk-python/pyproject.toml": tomllib.loads(pathlib.Path("sdk-python/pyproject.toml").read_text())["project"]["version"],
+              "packages/sdk-python/pyproject.toml": tomllib.loads(pathlib.Path("packages/sdk-python/pyproject.toml").read_text())["project"]["version"],
           }
           mismatched = {path: version for path, version in versions.items() if version != tag}
           if mismatched:
@@ -95,14 +95,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Build distributions
-        working-directory: sdk-python
+        working-directory: packages/sdk-python
         run: |
           uv build
           uv run pytest -q
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: sdk-python/dist
+          packages-dir: packages/sdk-python/dist
 
   github-release:
     needs: [publish-npm, publish-pypi]

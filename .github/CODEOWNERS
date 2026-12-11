@@ -4,4 +4,4 @@
 /server/internal/store/queries/ @ossydotpy
 /server/internal/migrate/migrations/ @ossydotpy
 /packages/sdk-ts/src/ @ossydotpy
-/sdk-python/src/ @ossydotpy
+/packages/sdk-python/src/ @ossydotpy

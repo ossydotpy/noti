@@ -127,13 +127,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Python tests
-        working-directory: sdk-python
+        working-directory: packages/sdk-python
         run: uv run pytest -q
       - name: Ruff
-        working-directory: sdk-python
+        working-directory: packages/sdk-python
         run: uv run ruff check .
       - name: Pyright
-        working-directory: sdk-python
+        working-directory: packages/sdk-python
         run: uv run pyright
 
   e2e:

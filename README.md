@@ -94,7 +94,7 @@ The response holds `ns_sat_…` and `ns_srt_…` tokens. `NOTI_SAT_SECRET` signs
 | --- | --- | --- |
 | [`noti-sdk`](./packages/sdk-ts) | `npm install noti-sdk` | Server-side TypeScript |
 | [`noti-client`](./packages/client-web) | `npm install noti-client` | Browser and in-app client |
-| [`noti-sdk`](./sdk-python) | `pip install noti-sdk` | Server-side Python |
+| [`noti-sdk`](./packages/sdk-python) | `pip install noti-sdk` | Server-side Python |
 
 ## Control plane
 
