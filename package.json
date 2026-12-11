@@ -4,7 +4,7 @@
   "scripts": {
     "build": "pnpm --filter noti-sdk build && pnpm --filter noti-client build && pnpm --filter control-plane build",
     "typecheck": "pnpm --filter noti-sdk typecheck && pnpm --filter noti-client typecheck && pnpm --filter control-plane typecheck",
-    "check": "pnpm typecheck && (cd server && go vet -mod=vendor ./... && go test -mod=vendor ./internal/...) && (cd sdk-python && uv run ruff check . && uv run pyright)",
+    "check": "pnpm typecheck && (cd server && go vet -mod=vendor ./... && go test -mod=vendor ./internal/...) && (cd packages/sdk-python && uv run ruff check . && uv run pyright)",
     "openapi:fetch": "node packages/scripts/fetch-openapi.mjs",
     "test:e2e": "node packages/scripts/e2e-sdk.mjs"
   }

@@ -102,7 +102,7 @@ session = noti.in_app.create_session(subscriber_external_id="user_123")
 noti.in_app.revoke_session(subscriber_external_id="user_123")
 ```
 
-Hand `session.access_token` and `session.refresh_token` to [`noti-client`](../packages/client-web) in the browser.
+Hand `session.access_token` and `session.refresh_token` to [`noti-client`](../client-web) in the browser.
 
 ## Errors
 
