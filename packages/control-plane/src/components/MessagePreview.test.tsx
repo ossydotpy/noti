@@ -20,10 +20,10 @@ describe("MessagePreview", () => {
     render(<MessagePreview appName="Acme Store" title="Order shipped" body="Your order is on the way." imageUrl="" channel="*" />);
     expect(screen.queryByText("Text Message")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Text message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text preview" }));
 
     expect(screen.getByText("Text Message")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Push notification" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Push preview" })).toBeTruthy();
   });
 
   it("renders a placeholder when the message body is empty", () => {

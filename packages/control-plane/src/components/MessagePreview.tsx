@@ -3,8 +3,8 @@ import { useState } from "react";
 export type PreviewChannel = "push" | "sms";
 
 const channelOptions: { value: PreviewChannel; label: string }[] = [
-  { value: "push", label: "Push notification" },
-  { value: "sms", label: "Text message" },
+  { value: "push", label: "Push preview" },
+  { value: "sms", label: "Text preview" },
 ];
 
 function initialsOf(name: string): string {
@@ -18,7 +18,7 @@ function AppIcon({ name, className }: { name: string; className: string }) {
 
 function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange: (channel: PreviewChannel) => void }) {
   return (
-    <div role="group" aria-label="Preview channel" className="mx-auto flex w-fit items-center gap-0.5 rounded-md bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
+    <div role="group" aria-label="Preview channel" className="flex w-fit items-center gap-0.5 rounded-md bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
       {channelOptions.map((option) => (
         <button
           key={option.value}
@@ -179,8 +179,12 @@ export function MessagePreview({
 
   return (
     <div className="mx-auto w-full max-w-[320px] select-none">
-      {available.length > 1 ? <ChannelSwitch active={active} onChange={setSelected} /> : null}
-      <div className={available.length > 1 ? "relative mt-4" : "relative"}>
+      {available.length > 1 ? (
+        <div className="mb-3 flex justify-center">
+          <ChannelSwitch active={active} onChange={setSelected} />
+        </div>
+      ) : null}
+      <div className="relative">
         <div aria-hidden className="absolute -left-[3px] top-[100px] h-7 w-[3px] rounded-l-sm bg-zinc-700" />
         <div aria-hidden className="absolute -left-[3px] top-[142px] h-12 w-[3px] rounded-l-sm bg-zinc-700" />
         <div aria-hidden className="absolute -left-[3px] top-[200px] h-12 w-[3px] rounded-l-sm bg-zinc-700" />
