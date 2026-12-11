@@ -1,61 +1,137 @@
 # noti
 
-Headless notification service — push, SMS, and in-app — as one Go binary backed by a Postgres database you provision. One instance serves many projects. Runtime operations go through the API; deployment configuration lives in the environment and `noti.yaml`; project data (templates, topics, keys) lives in the database, managed with the `noti` CLI.
+Notification service for push, SMS, and in-app messages. One Go binary and one Postgres database serve many projects.
 
-Providers: Expo, FCM, APNs (push), Arkesel, Hubtel (SMS). SDKs: [`noti-sdk`](./packages/sdk-ts/README.md), [`noti-client`](./packages/client-web/README.md), [`noti-sdk`](./sdk-python/README.md). API contract: [`packages/openapi.yaml`](./packages/openapi.yaml), served live at `GET /openapi.json`.
+Runtime traffic uses the HTTP API. Projects, providers, templates, topics, and keys are database rows, managed with the `noti` CLI or the embedded control plane.
 
 ## Quickstart
 
-Requires Docker and a Postgres reachable from inside the server container, addressed by a hostname that resolves there — your provider's host, or a container name on a shared Docker network.
+You need Docker and a Postgres server that the container can reach.
 
 ```bash
 export NOTI_DATABASE_URL="postgres://noti:noti@<postgres-host>:5432/noti?sslmode=disable"
-export NOTI_SAT_SECRET="$(openssl rand -hex 32)"   # signing secret; keep it stable
+export NOTI_SAT_SECRET="$(openssl rand -hex 32)"
 
 docker build -t noti ./server
 docker run --rm -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET noti migrate
 docker run -d --name noti -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET -p 8080:8080 noti serve
-docker run --rm -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET noti init --project-slug my-app --project-name "My App"  # prints the API key once
+docker run --rm -e NOTI_DATABASE_URL -e NOTI_SAT_SECRET noti init --project-slug my-app --project-name "My App"
 ```
 
-No Postgres handy? Run one yourself on a shared network, point `NOTI_DATABASE_URL` at its container name, and add `--network noti-net` to the `docker run` commands above:
+`init` applies migrations, creates the project, and prints one API key. That is the only time it prints the key.
+
+No Postgres yet? Run `docker network create noti-net` and a `postgres:16-alpine` container on it. Then set the host in `NOTI_DATABASE_URL` to the container name.
+
+Add `--network noti-net` to the noti commands. For host-side CLI work, build with `cd server && go build -mod=vendor -o noti ./cmd/noti` and point `NOTI_DATABASE_URL` at `127.0.0.1`.
+
+Send an in-app message. It needs no provider:
 
 ```bash
-docker network create noti-net
-docker run -d --name noti-postgres --network noti-net \
-  -e POSTGRES_USER=noti -e POSTGRES_PASSWORD=noti -e POSTGRES_DB=noti \
-  -p 127.0.0.1:5432:5432 -v noti_postgres_data:/var/lib/postgresql/data \
-  postgres:16-alpine
-export NOTI_DATABASE_URL="postgres://noti:noti@noti-postgres:5432/noti?sslmode=disable"
-```
+export NOTI_API_KEY="ns_live_..."
 
-For host-side CLI work (`apply`, `status`, `doctor`), build locally (`cd server && go build -mod=vendor -o noti ./cmd/noti`) and use `NOTI_DATABASE_URL=postgres://noti:noti@127.0.0.1:5432/noti?sslmode=disable`.
-
-Send a notification with the key from `init` (the `in_app` channel needs no provider setup):
-
-```bash
 curl -s -X POST http://127.0.0.1:8080/api/v1/subscribers \
   -H "Authorization: Bearer $NOTI_API_KEY" -H "Content-Type: application/json" \
   -d '{"external_id": "user_123", "first_name": "Ada"}'
 
 curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
   -H "Authorization: Bearer $NOTI_API_KEY" -H "Content-Type: application/json" \
-  -d '{"subscriber_external_id": "user_123", "channels": ["in_app"], "content": {"title": "Hello", "body": "Your first noti message"}}'
+  -d '{"subscriber_external_id": "user_123", "channels": ["in_app"],
+       "content": {"title": "Hello", "body": "Your first noti message"}}'
 ```
+
+## Concepts
+
+| | |
+| --- | --- |
+| Project | Tenant. Scopes providers, templates, topics, subscribers, and keys. |
+| Subscriber | Recipient, keyed by your `external_id` inside the project. |
+| Device | Push token with a platform label, owned by one subscriber. |
+| Notification | One send request. It fans out into deliveries. |
+| Delivery | One attempt on one channel for one target, with its own status. |
+| Provider | Delivery service for a channel. |
+| Template | Versioned content for the `push` and `sms` channels. |
+| Topic | Named member list. A send to a topic reaches its members. |
+
+Content renders `{{subscriber.first_name}}`, `{{subscriber.last_name}}`, `{{subscriber.email}}`, `{{subscriber.external_id}}`, and template variables. An unknown reference stays as written.
+
+## Sending
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/v1/notifications/send \
+  -H "Authorization: Bearer $NOTI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: welcome-user_123" \
+  -d '{"subscriber_external_id": "user_123", "channels": ["push", "sms"],
+       "template_name": "welcome", "scheduled_at": "2026-12-12T09:00:00Z",
+       "fallback_to_sms": true}'
+```
+
+- `channels` takes `push`, `sms`, and `in_app`. `push` fans out to every active device; `sms` uses the subscriber phone number.
+- noti uses the active provider with the lowest `priority`. A retryable failure retries the delivery, up to 5 attempts.
+- `fallback_to_sms` adds an SMS delivery after a push delivery fails for good.
+- `scheduled_at` holds the send. `Idempotency-Key` returns the first result on a repeat.
+- A template serves the channel it declares: `push`, `sms`, or `*`. In-app content comes from the request.
+
+`GET /api/v1/notifications/{id}` returns the status and one row per delivery. When every delivery reaches a terminal state, the notification is `completed` if one succeeded, or `failed` if none did.
+
+Broadcasts send to every active subscriber. A topic send reaches the members of one topic.
+
+## In-app channel
+
+Mint a session on your server, then hand the token pair to the page. [`noti-client`](./packages/client-web) stores it, refreshes it once on expiry, and reads the feed.
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/v1/in-app/sessions \
+  -H "Authorization: Bearer $NOTI_API_KEY" -H "Content-Type: application/json" \
+  -d '{"subscriber_external_id": "user_123"}'
+```
+
+The response holds `ns_sat_…` and `ns_srt_…` tokens. `NOTI_SAT_SECRET` signs them, so keep it stable.
+
+## SDKs
+
+| Package | Install | Use |
+| --- | --- | --- |
+| [`noti-sdk`](./packages/sdk-ts) | `npm install noti-sdk` | Server-side TypeScript |
+| [`noti-client`](./packages/client-web) | `npm install noti-client` | Browser and in-app client |
+| [`noti-sdk`](./sdk-python) | `pip install noti-sdk` | Server-side Python |
+
+## Control plane
+
+```bash
+noti admin create --name laptop --scope full
+noti admin list
+noti admin revoke --prefix ns_admin_XXXX
+```
+
+Open `/admin` and sign in with the key. The server sets an HTTP-only cookie and a CSRF token. Scripts send the key as `Authorization: Bearer ns_admin_…`.
+
+Scopes: `read` browses, `send` adds sends, previews, and test sends, and `full` adds every mutation. Admin keys never work on the runtime API, and project keys never work on the admin API. `noti admin create` is the break-glass path.
+
+The UI manages projects, providers, templates with live preview, topics, keys, sends, activity, and health.
 
 ## Configuration
 
-Three layers, three homes:
+The server reads configuration from the environment. Secret values stay there; the database keeps only their variable names.
 
-- **Server** — environment only. Required: `NOTI_DATABASE_URL` and `NOTI_SAT_SECRET` (in every environment, including `dev`). Optional: `NOTI_HTTP_ADDR` (default `:8080`), `NOTI_RATE_*_PER_MIN`, `NOTI_IN_APP_ARCHIVE_DAYS` (default 30), `NOTI_LOG_LEVEL` (`debug|info|warn|error`, default `info`; JSON logs to stdout). `noti doctor` validates the live configuration.
-- **Projects and providers** — declared in `noti.yaml` and reconciled with `noti apply` (below), or managed at runtime through the control plane (below). `noti.yaml` is the bootstrap path: it creates or updates the projects and providers it lists and leaves every other row untouched.
-- **Templates, topics, API keys, and admin keys** — database rows managed through the control plane, or with the CLI commands below. Never in `noti.yaml`.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NOTI_DATABASE_URL` | required | Postgres URL |
+| `NOTI_SAT_SECRET` | required | Signs in-app session tokens |
+| `NOTI_HTTP_ADDR` | `:8080` | Listen address |
+| `NOTI_ENV` | `production` | `dev` sends the admin cookie over plain HTTP |
+| `NOTI_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`; JSON to stdout |
+| `NOTI_RATE_SEND_PER_MIN` | `600` | Sends per API key per minute |
+| `NOTI_RATE_MINT_PER_MIN` | `10` | Session mints per IP per minute |
+| `NOTI_RATE_REFRESH_PER_MIN` | `30` | Session refreshes per IP per minute |
+| `NOTI_RATE_FEED_PER_MIN` | `100` | Feed reads per IP per minute |
+| `NOTI_IN_APP_ARCHIVE_DAYS` | `30` | Age at which an in-app message without `expires_at` archives |
 
-Provider secret values live in the server process environment; the database and `noti.yaml` store only variable names.
+`noti doctor` checks the live configuration, the database, migrations, and provider secrets.
 
 ## noti.yaml
 
-`noti apply -f noti.yaml` creates or updates the projects and providers declared in the file, reporting each as created, updated, or unchanged; `--dry-run` prints the plan without writing. `noti init` writes a starter file with your first project and an Expo provider stub. Provider types are `expo`, `fcm`, `apns`, `arkesel`, and `hubtel`; `config` holds each provider's non-secret settings (for example `sender_id` for SMS, `project_id`/`client_email` for FCM, `team_id`/`key_id`/`bundle_id` for APNs), and `secrets` maps each required secret to the environment variable the server reads it from. Quote braced references (`"${VAR}"`); the named variable must be set where `apply` runs.
+`noti apply -f noti.yaml` creates or updates the projects and providers in the file and leaves other rows alone. `--dry-run` prints the plan.
 
 ```yaml
 projects:
@@ -70,15 +146,23 @@ projects:
           api_key: "${ARKESEL_API_KEY}"
 ```
 
-Files with `templates:` or `topics:` keys are rejected: that content moved to the database (next section), and a stale key would otherwise silently stop being applied.
+`config` holds non-secret settings. `secrets` maps each logical name to the environment variable that holds the value. Quote braced references.
+
+| Type | Channel | `config` | `secrets` |
+| --- | --- | --- | --- |
+| `expo` | push | `endpoint`, `use_fcm_v1` | `access_token` (optional) |
+| `fcm` | push | `project_id`, `client_email`, `token_uri` | `private_key` |
+| `apns` | push | `team_id`, `key_id`, `bundle_id`, `use_sandbox` | `auth_key` |
+| `arkesel` | sms | `sender_id`, `sandbox` | `api_key` |
+| `hubtel` | sms | `sender_id` | `client_id`, `client_secret` |
+
+`noti init` writes a starter file with an Expo provider stub. A file with `templates:` or `topics:` keys is rejected.
 
 ## Templates and topics
 
-Templates are versioned rows. Push one from a file; changed content creates a new version, an identical push is unchanged, and a description-only change does not bump the version:
-
 ```bash
 noti template push --project my-app --file welcome.yaml
-noti template list --project my-app
+noti topic create --project my-app --name Announcements
 ```
 
 ```yaml
@@ -87,38 +171,53 @@ channel: "*"
 content:
   title: Welcome
   body: "Hello {{user.name}}"
+variables:
+  user:
+    name: "there"
 ```
 
-`channel` is `push`, `sms`, or `*` (both); `content` takes `title`, `body`, `image_url`, and `data_payload`. Topics are simpler — created in the database under a project, slug derived from the name when omitted:
+`channel` is `push`, `sms`, or `*`. `content` takes `title`, `body`, `image_url`, and `data_payload`. `variables` holds per-key defaults that a send overrides. Changed content creates a new version. An identical push is unchanged.
 
-```bash
-noti topic create --project my-app --name Announcements
-noti topic list --project my-app
-```
+## CLI
 
-## Control plane
+`noti --help` lists every command, and `noti <command> --help` lists its flags.
 
-Create an admin key with the CLI, then open the embedded UI at `/admin` and sign in with it (the key is exchanged for a short-lived session cookie; scripts can send it directly as `Authorization: Bearer ns_admin_…` to `/api/v1/admin/...`):
+- `migrate`, `serve`, `init`, `status`, `doctor`, `apply`
+- `project create|list`
+- `provider add|list|test`, with `--secret LOGICAL=ENVVAR` repeated per secret
+- `key create|list|revoke` for project keys, `ns_live_…`
+- `template push|list`
+- `topic create|list`
+- `admin create|list|revoke` for admin keys, `ns_admin_…`
 
-```bash
-noti admin create --name gabriel-laptop --scope full   # prints the raw ns_admin_ key once
-noti admin list
-noti admin revoke --prefix ns_admin_XXXX
-```
+Raw keys print once. The database keeps a hash and a prefix.
 
-Admin keys are separate from project `ns_live_…` sending keys and never authenticate to the runtime API. Scopes are `read` (browse only) and `full` (mutations and provider test-sends). The CLI is the bootstrap and break-glass path: with every admin key revoked, `noti admin create` restores access. A binary built from a clean checkout without the UI build step serves `503` at `/admin`; CI builds `packages/control-plane` and copies it into `server/internal/adminui/dist` before building release binaries.
+## API
 
-The UI is the first client of the `/api/v1/admin/...` API: it lists and creates projects, adds and edits delivery services with their config fields and secret environment-variable names, edits message templates with a live preview, manages topics and sending keys, and shows instance health.
+[`packages/openapi.yaml`](./packages/openapi.yaml) is the contract, also served at `GET /openapi.json`.
+
+- Project key: `/api/v1/subscribers`, `/notifications`, `/devices`, `/topics`, `/broadcasts`
+- Session token: `/api/v1/in-app`, `/sessions`, `/topics`
+- Admin key: `/api/v1/admin/...`
+- Health: `/healthz`, `/readyz`
+
+Errors use `application/problem+json` with a stable `code`.
 
 ## Development
 
-Go is pinned in `server/go.mod`; vendored dependencies make Docker builds network-independent. After any `go.mod` change, run `go mod tidy && go mod vendor` together.
+Go is pinned in `server/go.mod`. Dependencies are vendored, so Docker builds need no network. After a `go.mod` change, run `go mod tidy && go mod vendor`.
 
 ```bash
 cd server && go build -mod=vendor ./... && go vet ./...
-NOTI_TEST_DATABASE_URL="postgres://noti:noti@127.0.0.1:5434/noti?sslmode=disable" go test ./tests/integration/
-pnpm --filter noti-sdk test && pnpm --filter noti-client test && pnpm test:e2e
+NOTI_TEST_DATABASE_URL="postgres://noti:noti@127.0.0.1:5432/noti?sslmode=disable" go test -race ./...
+pnpm install && pnpm typecheck
+pnpm --filter noti-sdk test && pnpm --filter noti-client test && pnpm --filter control-plane test
+pnpm test:e2e
 ```
+
+Integration tests create their own databases, so the URL needs create rights. `pnpm test:e2e` needs Docker and Chrome.
+
+For UI work, run `pnpm --filter control-plane dev`; Vite proxies `/api` to `:8080`. A binary embeds `server/internal/adminui/dist`, so build the UI and copy it there first. Without it, `/admin` answers `503`.
 
 ## License
 
