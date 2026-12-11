@@ -67,12 +67,15 @@ export function StatRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <label className="block space-y-2">
-      <span className="block text-[12px] font-[530] leading-4 text-muted-foreground">{label}</span>
-      {children}
-    </label>
+    <div>
+      <label className="block">
+        <span className="mb-2 block text-[12px] font-[530] leading-4 text-muted-foreground">{label}</span>
+        {children}
+      </label>
+      {hint ? <p className="mt-1.5 text-[12px] leading-[18px] text-faint">{hint}</p> : null}
+    </div>
   );
 }
 

@@ -98,7 +98,7 @@ export function ProjectDetailPage() {
         ))}
       </div>
       {tab === "providers" ? <ProvidersPanel slug={decodedSlug} /> : null}
-      {tab === "templates" ? <TemplatesPanel slug={decodedSlug} /> : null}
+      {tab === "templates" ? <TemplatesPanel slug={decodedSlug} projectName={current.name} /> : null}
       {tab === "topics" ? <TopicsPanel slug={decodedSlug} /> : null}
       {tab === "keys" ? <KeysPanel slug={decodedSlug} /> : null}
     </div>
