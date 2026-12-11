@@ -3,7 +3,15 @@ name: CI
 on:
   push:
     branches: [main, dev]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".agents/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".agents/**"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -14,6 +22,7 @@ permissions:
 
 jobs:
   go:
+    name: Go
     runs-on: ubuntu-latest
     env:
       GOFLAGS: -mod=vendor
@@ -37,25 +46,28 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build control-plane UI into embed directory
-        run: |
-          pnpm --filter control-plane build
-          cp -R packages/control-plane/dist/* server/internal/adminui/dist/
-      - name: Build Docker image
-        run: docker build -t noti:ci ./server
-      - name: Build and vet
+      - name: Build from a clean checkout without UI assets
         working-directory: server
         run: |
           go build ./...
-          go vet ./...
+          go test ./internal/adminui/...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          working-directory: server
+      - uses: sqlc-dev/setup-sqlc@v5
+        with:
+          sqlc-version: 1.31.1
+      - name: Regenerate queries
+        working-directory: server
+        run: sqlc generate
+      - name: Fail on query drift
+        run: |
+          git add -A server/internal/store
+          git diff --cached --exit-code
+      - name: Vet
+        working-directory: server
+        run: go vet ./...
       - name: Test all packages
         working-directory: server
         env:
@@ -74,23 +86,8 @@ jobs:
           path: server/coverage.out
           retention-days: 7
 
-  go-bare:
-    runs-on: ubuntu-latest
-    env:
-      GOFLAGS: -mod=vendor
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-      - name: Build from a clean checkout without UI assets
-        working-directory: server
-        run: |
-          go build ./...
-          go test ./internal/adminui/...
-
   node:
+    name: Node
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,8 +107,21 @@ jobs:
         run: pnpm --filter noti-client test
       - name: Control plane tests
         run: pnpm --filter control-plane test
+      - name: Regenerate OpenAPI types
+        run: pnpm --filter noti-sdk generate
+      - name: Fail on type drift
+        run: |
+          git add -A packages/sdk-ts/src/schema.d.ts
+          git diff --cached --exit-code -- packages/sdk-ts/src/schema.d.ts
+      - name: Regenerate control-plane types
+        run: pnpm --filter control-plane generate
+      - name: Fail on control-plane type drift
+        run: |
+          git add -A packages/control-plane/src/schema.d.ts
+          git diff --cached --exit-code -- packages/control-plane/src/schema.d.ts
 
   python:
+    name: Python
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,8 +129,36 @@ jobs:
       - name: Python tests
         working-directory: sdk-python
         run: uv run pytest -q
+      - name: Ruff
+        working-directory: sdk-python
+        run: uv run ruff check .
+      - name: Pyright
+        working-directory: sdk-python
+        run: uv run pyright
 
   e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: End-to-end SDK harness
+        run: pnpm test:e2e
+
+  docker:
+    name: Docker image
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -132,5 +170,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: End-to-end SDK harness
-        run: pnpm test:e2e
+      - name: Build control-plane UI into embed directory
+        run: |
+          pnpm --filter control-plane build
+          cp -R packages/control-plane/dist/* server/internal/adminui/dist/
+      - name: Build Docker image
+        run: docker build -t noti:ci ./server
