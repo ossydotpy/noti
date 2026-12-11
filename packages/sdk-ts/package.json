@@ -1,9 +1,14 @@
 {
   "name": "noti-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ossydotpy/noti.git",
+    "directory": "packages/sdk-ts"
   },
   "engines": {
     "node": ">=18"
