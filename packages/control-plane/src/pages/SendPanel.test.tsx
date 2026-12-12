@@ -5,6 +5,8 @@
 // empty topic result is terminal without a batch request or activity link
 // broadcast result counts deliveries from the batch summary
 // fallback sms warning uses the potential fallback reach
+// stages reveal in order and collapsed stage fields stay inert
+// a completed stage can reopen from its header
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -225,6 +227,23 @@ describe("SendPanel", () => {
     fireEvent.click(screen.getByLabelText(/^Send a text message if push fails/));
     fireEvent.click(screen.getByRole("button", { name: "Review and send" }));
     await waitFor(() => expect(screen.getByText(/If push fails, this can send up to 1 text message/)).toBeTruthy());
+  });
+
+  it("reveals stages in order and keeps collapsed stage fields inert", async () => {
+    renderPanel();
+    expect(screen.getByLabelText("Message").closest("[inert]")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Subscriber external ID"), { target: { value: "alice" } });
+    await waitFor(() => expect((screen.getByLabelText(/^Push/) as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(screen.getByLabelText("Message").closest("[inert]")).toBeNull());
+  });
+
+  it("reopens a completed stage from its header", async () => {
+    renderPanel();
+    await fillSubscriberMessage();
+    fireEvent.click(screen.getByRole("button", { name: "Channels" }));
+    expect(screen.getByLabelText("Subscriber external ID").closest("[inert]")).not.toBeNull();
+    expect(screen.getByLabelText(/^Push/).closest("[inert]")).toBeNull();
   });
 
   it("shows an empty topic result as finished without polling the batch or linking activity", async () => {

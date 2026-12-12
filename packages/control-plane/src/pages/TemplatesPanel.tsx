@@ -1,9 +1,8 @@
-import { CaretDown } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
 import { usePublishPreview } from "../components/previewRail";
-import { Badge, Button, Card, ChoiceCard, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
+import { Badge, Button, Card, ChoiceCard, Disclosure, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
 import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
 import { flattenTemplateVariables, mergeTemplateVariables, removeTemplateVariables, templateVariableLabel, templateVariablePaths } from "../templateVariables";
@@ -242,17 +241,11 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     <TextInput value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this message is for" />
                   </Field>
                 </FormSection>
-                <details className="group rounded-md border border-line p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-body font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
-                    Advanced options
-                    <CaretDown size={14} className="text-faint transition-transform duration-fast group-open:rotate-180" />
-                  </summary>
-                  <div className="mt-3">
-                    <Field label="App data (optional)" hint="JSON your app receives with the message. People never see it.">
-                      <TextArea rows={3} value={dataPayloadText} onChange={(event) => setDataPayloadText(event.target.value)} placeholder='{"order_id": "123"}' />
-                    </Field>
-                  </div>
-                </details>
+                <Disclosure title="Advanced options">
+                  <Field label="App data (optional)" hint="JSON your app receives with the message. People never see it.">
+                    <TextArea rows={3} value={dataPayloadText} onChange={(event) => setDataPayloadText(event.target.value)} placeholder='{"order_id": "123"}' />
+                  </Field>
+                </Disclosure>
                 <p className="text-caption text-faint">
                   Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>
