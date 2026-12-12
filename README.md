@@ -7,7 +7,7 @@ Push, SMS, and in-app notifications for every project you build. One Go binary, 
 
 ## Why this exists
 
-Every app you build needs notifications. So every app gets the same work again: a subscribers table, a devices table, a retry loop, provider failover, a scheduler, a dedupe key, a delivery log.
+Every app you build needs notifications. So every app builds the same work again. Subscribers and devices tables, a retry loop, provider failover, a scheduler, a dedupe key, and a delivery log.
 
 Hosted services do that for you, but they keep your user data, bill per message, and cannot run on your own server.
 
@@ -21,7 +21,7 @@ noti is that service, open source and self-hosted. Run one instance, point every
 - Templates with variables, topics, broadcasts, and an in-app feed with signed tokens.
 - An admin UI, a CLI, and SDKs for TypeScript and Python.
 
-No broker, no Redis, no second service. River runs the jobs in Postgres. Secrets stay in your environment, and each project keeps its own keys.
+River runs the jobs in Postgres, so one binary needs no extra service. Secrets stay in your environment, and each project keeps its own keys.
 
 ## Quickstart
 
