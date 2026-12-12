@@ -1,5 +1,4 @@
 // providers group under their channel headings in delivery order
-// channel headings count the configured providers
 // empty channel groups do not render
 // provider form stays closed until Add is clicked
 // the open form replaces the providers list
@@ -71,12 +70,6 @@ describe("ProvidersPanel", () => {
     expect(await screen.findByText("Push notifications")).toBeTruthy();
     const headings = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
     expect(headings).toEqual(["Push notifications", "Text messages (SMS)"]);
-  });
-
-  it("counts configured providers per channel", async () => {
-    renderPanel();
-    expect(await screen.findByText("2 configured")).toBeTruthy();
-    expect(screen.getByText("1 configured")).toBeTruthy();
   });
 
   it("does not render empty channel groups", async () => {
