@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Provider, ProviderType, ProviderWrite } from "../api/client";
-import { Button, ChoiceCard, ErrorBanner, Field, MutedText, NumberInput, Stage, TextInput } from "../components/ui";
-import { channelLabel, humanizeName, parseProviderConfigSchema, providerConfigFormValues, providerConfigPayload } from "../render";
+import { Button, ChoiceCard, ErrorBanner, Field, MutedText, NumberInput, Stage, TextInput, useStageFlow } from "../components/ui";
+import { channelLabel, groupByChannel, humanizeName, parseProviderConfigSchema, providerConfigFormValues, providerConfigPayload } from "../render";
 
 function secretRefValues(provider: Provider | null, type: ProviderType | undefined): Record<string, string> {
   const values: Record<string, string> = {};
@@ -35,8 +35,6 @@ export function ProviderForm({
   const [configValues, setConfigValues] = useState<Record<string, string | boolean>>(() => providerConfigFormValues(schema, editing?.config));
   const [secretRefs, setSecretRefs] = useState<Record<string, string>>(() => secretRefValues(editing, selected));
   const [error, setError] = useState<string | null>(null);
-  const [openOverride, setOpenOverride] = useState<StageId | null>(null);
-  const [committed, setCommitted] = useState({ type: editing !== null, routing: false, config: false });
 
   const requiredTextKeys = schema.required.filter((key) => schema.properties[key]?.type !== "boolean");
   const configFilled = requiredTextKeys.filter((key) => String(configValues[key] ?? "").trim() !== "").length;
@@ -45,35 +43,24 @@ export function ProviderForm({
   const secretsFilled = secrets.filter((logicalName) => (secretRefs[logicalName] ?? "").trim() !== "").length;
   const routingComplete = editing !== null || name.trim() !== "";
 
-  const derivedOpen: StageId = !committed.type
-    ? "type"
-    : !routingComplete || !committed.routing
-      ? "routing"
-      : !configComplete || !committed.config
-        ? "config"
-        : secrets.length > 0
-          ? "secrets"
-          : "config";
-  const openStage = openOverride ?? derivedOpen;
+  const { openStage, toggleStage, commitStage, resetStages, committedIds } = useStageFlow<StageId>(
+    [
+      { id: "type", complete: true },
+      { id: "routing", complete: routingComplete },
+      { id: "config", complete: configComplete },
+      ...(secrets.length > 0 ? [{ id: "secrets" as StageId, complete: secretsFilled === secrets.length }] : []),
+    ],
+    editing !== null ? ["type"] : [],
+  );
 
-  function toggleStage(stage: StageId) {
-    setOpenOverride(openStage === stage ? null : stage);
-  }
-
-  const channelOrder = ["push", "sms", "in_app"];
-  const catalogByChannel = [
-    ...channelOrder,
-    ...[...new Set(catalog.map((entry) => entry.channel))].filter((channel) => !channelOrder.includes(channel)).sort(),
-  ]
-    .map((channel) => ({ channel, entries: catalog.filter((entry) => entry.channel === channel) }))
-    .filter((group) => group.entries.length > 0);
+  const catalogByChannel = groupByChannel(catalog, (entry) => entry.channel).map((group) => ({ channel: group.channel, entries: group.items }));
 
   function selectType(nextType: string) {
     setType(nextType);
     const nextSelected = catalog.find((entry) => entry.type === nextType);
     setConfigValues(providerConfigFormValues(parseProviderConfigSchema(nextSelected?.config_schema), undefined));
     setSecretRefs(secretRefValues(null, nextSelected));
-    setCommitted((previous) => ({ type: previous.type, routing: false, config: false }));
+    resetStages(committedIds.has("type") ? ["type"] : []);
     setError(null);
   }
 
@@ -110,10 +97,10 @@ export function ProviderForm({
         step={1}
         title="Delivery service"
         summary={selected ? `${humanizeName(selected.type)} · ${channelLabel(selected.channel)}` : undefined}
-        complete={committed.type}
+        complete={committedIds.has("type")}
         open={openStage === "type"}
         onToggle={() => toggleStage("type")}
-        onCommit={() => setCommitted((previous) => (previous.type ? previous : { ...previous, type: true }))}
+        onCommit={() => commitStage("type")}
       >
         {editing ? (
           <p className="text-body text-muted-foreground">
@@ -155,7 +142,7 @@ export function ProviderForm({
         complete={routingComplete}
         open={openStage === "routing"}
         onToggle={() => toggleStage("routing")}
-        onCommit={() => setCommitted((previous) => (previous.routing ? previous : { ...previous, routing: true }))}
+        onCommit={() => commitStage("routing")}
       >
         <div className="space-y-3">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -186,7 +173,7 @@ export function ProviderForm({
         lockHint="Name the service first"
         open={openStage === "config"}
         onToggle={() => toggleStage("config")}
-        onCommit={() => setCommitted((previous) => (previous.config ? previous : { ...previous, config: true }))}
+        onCommit={() => commitStage("config")}
       >
         {Object.keys(schema.properties).length === 0 ? (
           <MutedText>This service needs no extra settings.</MutedText>

@@ -16,7 +16,7 @@ import {
 } from "../../api/client";
 import { errorMessage } from "../../components/ui";
 import { parseJsonObject, renderTemplateString } from "../../render";
-import { channelFrom, type TemplateChannel } from "../../templateChannel";
+import { channelFrom, channelPurposes, type TemplateChannel } from "../../templateChannel";
 import { flattenTemplateVariables, mergeTemplateVariables, templateVariablePaths } from "../../templateVariables";
 import { audienceSignature, buildPreviewBody } from "./audience";
 import { allChannels, isTerminalBroadcast, isTerminalNotification, type Audience, type MessageSource, type SendResult, type Step } from "./types";
@@ -81,8 +81,7 @@ export function useSendWorkflow({ slug, canSend }: { slug: string; canSend: bool
   };
   const channelReason = (channel: SendChannel): string | null => {
     if (!compatibility(channel)) {
-      const purpose: Record<string, string> = { push: "push notifications", sms: "text messages", in_app: "in-app messages" };
-      return `This message is for ${purpose[templateChannel] ?? "another channel"}.`;
+      return `This message is for ${channelPurposes[templateChannel as Exclude<TemplateChannel, "*">]}.`;
     }
     const entry = probeChannels.find((item) => item.channel === channel);
     if (!entry) {

@@ -11,7 +11,7 @@ const stepOrder: Record<Step, number> = { compose: 0, review: 1, result: 2 };
 export function SendPanel({ slug, projectName, canSend }: { slug: string; projectName: string; canSend: boolean }) {
   const workflow = useSendWorkflow({ slug, canSend });
   const previousStep = useRef<Step>(workflow.step);
-  const forward = stepOrder[workflow.step] >= stepOrder[previousStep.current];
+  const movingForward = stepOrder[workflow.step] >= stepOrder[previousStep.current];
 
   useEffect(() => {
     previousStep.current = workflow.step;
@@ -42,7 +42,7 @@ export function SendPanel({ slug, projectName, canSend }: { slug: string; projec
     <div
       key={workflow.step}
       className={`animate-in fade-in duration-200 ease-out motion-reduce:animate-none ${
-        forward ? "slide-in-from-bottom-1" : "slide-in-from-top-1"
+        movingForward ? "slide-in-from-bottom-1" : "slide-in-from-top-1"
       }`}
     >
       {panel}

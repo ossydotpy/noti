@@ -65,10 +65,15 @@ describe("TopicsPanel", () => {
     expect(screen.getByText("shipping")).toBeTruthy();
   });
 
-  it("keeps the topic form closed until Add topic is clicked, then replaces the list", async () => {
+  it("keeps the topic form closed until Add topic is clicked", async () => {
     renderPanel();
     expect(await screen.findByText("Order updates")).toBeTruthy();
     expect(screen.queryByLabelText("Short name (optional)")).toBeNull();
+  });
+
+  it("replaces the topics list with the open create form", async () => {
+    renderPanel();
+    expect(await screen.findByText("Order updates")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
     expect(screen.getByLabelText("Name")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Shipping and delivery updates.")).toBeNull());

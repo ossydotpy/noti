@@ -1,4 +1,5 @@
 import type { AdminBroadcast, AdminNotification, AdminTopicsSendResult, SendChannel } from "../../api/client";
+import { channelShortLabels } from "../../templateChannel";
 
 export type Step = "compose" | "review" | "result";
 
@@ -11,11 +12,7 @@ export type SendResult =
   | { kind: "topic"; result: AdminTopicsSendResult }
   | { kind: "broadcast"; broadcast: AdminBroadcast };
 
-export const channelLabels: Record<SendChannel, string> = {
-  push: "Push",
-  sms: "Text message",
-  in_app: "In-app",
-};
+export const channelLabels: Record<SendChannel, string> = channelShortLabels;
 
 export const allChannels: SendChannel[] = ["push", "sms", "in_app"];
 

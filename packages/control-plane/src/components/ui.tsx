@@ -155,6 +155,24 @@ export function WarningBanner({ children }: { children: ReactNode }) {
   );
 }
 
+export function useStageFlow<Id extends string>(stages: readonly { id: Id; complete: boolean }[], initialCommitted: readonly Id[] = []) {
+  const [openOverride, setOpenOverride] = useState<Id | null>(null);
+  const [committedIds, setCommittedIds] = useState<ReadonlySet<Id>>(() => new Set(initialCommitted));
+  const derived = stages.find((stage) => !stage.complete || !committedIds.has(stage.id))?.id ?? stages[stages.length - 1]?.id;
+  const openStage = openOverride ?? derived;
+  function toggleStage(id: Id) {
+    setOpenOverride(openStage === id ? null : id);
+  }
+  function commitStage(id: Id) {
+    setCommittedIds((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
+  }
+  function resetStages(ids: readonly Id[] = []) {
+    setOpenOverride(null);
+    setCommittedIds(new Set(ids));
+  }
+  return { openStage, toggleStage, commitStage, resetStages, committedIds };
+}
+
 export function Reveal({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
   return (
     <div
@@ -240,7 +258,7 @@ export function Stage({
           }`}
         >
           {complete ? (
-            <span className="animate-in fade-in zoom-in-95 duration-150 ease-out motion-reduce:animate-none">
+            <span className="animate-in fade-in zoom-in-95 duration-snap ease-out motion-reduce:animate-none">
               <Check size={12} weight="bold" />
             </span>
           ) : (

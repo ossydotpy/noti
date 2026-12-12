@@ -10,11 +10,10 @@ import {
   type AdminBroadcast,
   type AdminNotification,
   type AdminNotificationDetail,
-  type SendChannel,
 } from "../api/client";
 import { Badge, Button, Card, ErrorBanner, MutedText, Reveal, SectionHeader, Select, StatRow, TextInput, errorMessage, formatDateTime } from "../components/ui";
 import { humanizeName } from "../render";
-import { channelLabels } from "./send/types";
+import { channelShortLabel } from "../templateChannel";
 
 function statusTone(status: string): "neutral" | "green" | "red" | "amber" {
   if (status === "completed") {
@@ -37,7 +36,7 @@ function statusLabel(status: string): string {
 }
 
 function channelText(channels: string[] | null | undefined): string {
-  return (channels ?? []).map((channel) => channelLabels[channel as SendChannel] ?? humanizeName(channel)).join(", ");
+  return (channels ?? []).map((channel) => channelShortLabel(channel)).join(", ");
 }
 
 function shortDateTime(value: string): string {
@@ -51,7 +50,7 @@ function shortDateTime(value: string): string {
 function MetaCell({ label, children }: { label: string; children: ReactNode }) {
   return (
     <span className="min-w-0">
-      <span className="block text-badge font-semibold tracking-wide text-faint uppercase">{label}</span>
+      <span className="block text-caption font-semibold tracking-wide text-faint uppercase">{label}</span>
       <span className="mt-0.5 block truncate text-caption text-muted-foreground">{children}</span>
     </span>
   );
@@ -136,7 +135,7 @@ function NotificationDetail({ detail, headline }: { detail: { data?: AdminNotifi
           <div key={delivery.id} className="rounded-md bg-field px-3 py-2 ring-1 ring-line">
             <div className="flex flex-wrap items-center gap-2 text-caption">
               <Badge tone={statusTone(delivery.status)}>{statusLabel(delivery.status)}</Badge>
-              <span className="font-semibold text-muted-foreground">{channelLabels[delivery.channel as SendChannel] ?? humanizeName(delivery.channel)}</span>
+              <span className="font-semibold text-muted-foreground">{channelShortLabel(delivery.channel)}</span>
               <span className="text-muted-foreground">{delivery.target_address ?? "no target stored"}</span>
               <span className="ml-auto font-mono text-faint">{delivery.provider_id ? delivery.provider_id.slice(0, 8) : "no provider"}</span>
               {delivery.error_code ? <span className="font-mono text-danger">{delivery.error_code}</span> : null}

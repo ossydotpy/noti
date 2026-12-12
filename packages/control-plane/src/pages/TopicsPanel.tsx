@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { createTopic, listTopics, updateTopic, type Topic } from "../api/client";
-import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, SectionHeader, TextArea, TextInput, errorMessage } from "../components/ui";
+import { Badge, Button, Card, ErrorBanner, Field, MutedText, PanelTitle, SectionHeader, TextArea, TextInput, errorMessage } from "../components/ui";
 
 function derivedSlug(name: string): string {
   let slug = "";
@@ -106,7 +106,7 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
           <div className="flex flex-wrap items-center justify-between gap-2">
             <PanelTitle>Add a topic</PanelTitle>
             {effectiveSlug ? (
-              <span className="rounded-chip bg-field px-2 py-0.5 font-mono text-caption text-muted-foreground ring-1 ring-line">{effectiveSlug}</span>
+              <Badge tone="neutral"><span className="font-mono">{effectiveSlug}</span></Badge>
             ) : null}
           </div>
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
@@ -185,7 +185,7 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-body font-semibold text-foreground">{topic.name}</span>
-                      <span className="rounded-chip bg-field px-2 py-0.5 font-mono text-caption text-muted-foreground ring-1 ring-line">{topic.slug}</span>
+                      <Badge tone="neutral"><span className="font-mono">{topic.slug}</span></Badge>
                     </div>
                     {topic.description ? <p className="mt-1 line-clamp-2 text-body text-muted-foreground">{topic.description}</p> : null}
                   </div>

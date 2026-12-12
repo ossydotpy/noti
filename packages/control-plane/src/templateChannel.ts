@@ -1,3 +1,5 @@
+import { humanizeName } from "./render";
+
 export type TemplateChannel = "*" | "push" | "sms" | "in_app";
 export type PreviewChannel = "push" | "sms" | "in_app";
 
@@ -20,19 +22,28 @@ export const previewChannelOptions: { value: PreviewChannel; label: string; aria
   { value: "in_app", label: "In-app", ariaLabel: "In-app preview" },
 ];
 
-const channelBadges: Record<TemplateChannel, string> = {
+export const channelShortLabels: Record<Exclude<TemplateChannel, "*">, string> = {
   push: "Push",
-  sms: "Text",
+  sms: "Text message",
   in_app: "In-app",
-  "*": "All channels",
 };
+
+export const channelPurposes: Record<Exclude<TemplateChannel, "*">, string> = {
+  push: "push notifications",
+  sms: "text messages",
+  in_app: "in-app messages",
+};
+
+export function channelShortLabel(channel: string): string {
+  return (channelShortLabels as Record<string, string>)[channel] ?? humanizeName(channel);
+}
 
 export function channelFrom(value: string): TemplateChannel {
   return value === "push" || value === "sms" || value === "in_app" ? value : "*";
 }
 
-export function channelLabel(channel: TemplateChannel): string {
-  return channelBadges[channel];
+export function channelBadgeLabel(channel: TemplateChannel): string {
+  return channel === "*" ? "All channels" : channelShortLabels[channel];
 }
 
 export function previewChannelsFor(channel: TemplateChannel): PreviewChannel[] {

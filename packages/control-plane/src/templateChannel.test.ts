@@ -3,7 +3,7 @@
 // in-app is a template channel with its own preview
 
 import { describe, expect, it } from "vitest";
-import { channelFrom, channelLabel } from "./templateChannel";
+import { channelBadgeLabel, channelFrom } from "./templateChannel";
 
 describe("channelFrom", () => {
   it("falls back to both channels for an unknown value", () => {
@@ -15,11 +15,11 @@ describe("channelFrom", () => {
   });
 });
 
-describe("channelLabel", () => {
+describe("channelBadgeLabel", () => {
   it("names where the message goes in plain words", () => {
-    expect(channelLabel("push")).toBe("Push");
-    expect(channelLabel("sms")).toBe("Text");
-    expect(channelLabel("in_app")).toBe("In-app");
-    expect(channelLabel("*")).toBe("All channels");
+    expect(channelBadgeLabel("push")).toBe("Push");
+    expect(channelBadgeLabel("sms")).toBe("Text message");
+    expect(channelBadgeLabel("in_app")).toBe("In-app");
+    expect(channelBadgeLabel("*")).toBe("All channels");
   });
 });

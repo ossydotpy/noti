@@ -1,4 +1,5 @@
-// providers group under their channel headings
+// providers group under their channel headings in delivery order
+// channel headings count the configured providers
 // empty channel groups do not render
 // provider form stays closed until Add is clicked
 // the open form replaces the providers list
@@ -65,21 +66,34 @@ describe("ProvidersPanel", () => {
     vi.clearAllMocks();
   });
 
-  it("groups providers under their channel headings", async () => {
+  it("groups providers under their channel headings in delivery order", async () => {
     renderPanel();
     expect(await screen.findByText("Push notifications")).toBeTruthy();
-    expect(screen.getByText("Text messages (SMS)")).toBeTruthy();
-    expect(screen.getByText("2 configured")).toBeTruthy();
-    expect(screen.getByText("1 configured")).toBeTruthy();
-    expect(screen.queryByText("In-app messages")).toBeNull();
     const headings = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
     expect(headings).toEqual(["Push notifications", "Text messages (SMS)"]);
   });
 
-  it("keeps the provider form closed until Add is clicked, then replaces the list", async () => {
+  it("counts configured providers per channel", async () => {
+    renderPanel();
+    expect(await screen.findByText("2 configured")).toBeTruthy();
+    expect(screen.getByText("1 configured")).toBeTruthy();
+  });
+
+  it("does not render empty channel groups", async () => {
+    renderPanel();
+    expect(await screen.findByText("Push notifications")).toBeTruthy();
+    expect(screen.queryByText("In-app messages")).toBeNull();
+  });
+
+  it("keeps the provider form closed until Add is clicked", async () => {
     renderPanel();
     expect(await screen.findByText(/production/)).toBeTruthy();
     expect(screen.queryByLabelText(/Apns/)).toBeNull();
+  });
+
+  it("replaces the providers list with the open form", async () => {
+    renderPanel();
+    expect(await screen.findByText(/production/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add delivery service" }));
     expect(await screen.findByLabelText(/Apns/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).toBeNull());

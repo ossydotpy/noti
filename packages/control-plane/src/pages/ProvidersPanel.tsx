@@ -13,7 +13,7 @@ import {
 } from "../api/client";
 import { ProviderForm } from "../components/ProviderForm";
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, errorMessage, Field, formatDateTime, MutedText, PanelTitle, TextArea, TextInput } from "../components/ui";
-import { channelLabel, humanizeName, parseJsonObject } from "../render";
+import { channelLabel, groupByChannel, humanizeName, parseJsonObject } from "../render";
 
 export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
@@ -77,10 +77,10 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
     onError: (caught) => setTestResult({ status: "failed", external_id: "", error_code: "", error_message: errorMessage(caught) }),
   });
 
-  const channelOrder = ["push", "sms", "in_app"];
-  const providersByChannel = [...channelOrder, ...[...new Set((providers.data ?? []).map((provider) => provider.channel))].filter((channel) => !channelOrder.includes(channel)).sort()]
-    .map((channel) => ({ channel, providers: (providers.data ?? []).filter((provider) => provider.channel === channel) }))
-    .filter((group) => group.providers.length > 0);
+  const providersByChannel = groupByChannel(providers.data ?? [], (provider) => provider.channel).map((group) => ({
+    channel: group.channel,
+    providers: group.items,
+  }));
 
   const showForm = canConfigure && (adding || editing !== null);
 

@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
 import { usePublishPreview } from "../components/previewRail";
-import { Badge, Button, Card, ChoiceCard, Disclosure, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, Stage, TextArea, TextInput } from "../components/ui";
+import { Badge, Button, Card, ChoiceCard, Disclosure, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, Stage, TextArea, TextInput, useStageFlow } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
-import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
+import { channelBadgeLabel, channelFrom, templateChannelChoices, type TemplateChannel } from "../templateChannel";
 import { flattenTemplateVariables, mergeTemplateVariables, removeTemplateVariables, templateVariableLabel, templateVariablePaths } from "../templateVariables";
 
 function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: (channel: TemplateChannel) => void }) {
@@ -49,8 +49,6 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
   const [variableValues, setVariableValues] = useState<Record<string, string>>({});
   const [loadedPaths, setLoadedPaths] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [openOverride, setOpenOverride] = useState<StageId | null>(null);
-  const [committed, setCommitted] = useState({ message: false, channel: false });
   const templates = useQuery({ queryKey: ["templates", slug], queryFn: () => listTemplates(slug) });
   const variablePaths = templateVariablePaths([title, body]);
 
@@ -110,8 +108,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
     setVariableValues({});
     setLoadedPaths([]);
     setError(null);
-    setOpenOverride(null);
-    setCommitted({ message: false, channel: false });
+    resetStages();
   }
 
   function startEdit(template: Template) {
@@ -132,8 +129,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
     setVariableValues(flattenTemplateVariables(variables));
     setLoadedPaths(templateVariablePaths([loadedTitle, loadedBody]));
     setError(null);
-    setOpenOverride(null);
-    setCommitted({ message: false, channel: false });
+    resetStages();
   }
 
   function closeForm() {
@@ -154,13 +150,13 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
   const previewBody = renderTemplateString(body, sample);
 
   const messageComplete = body.trim() !== "";
-  const derivedOpen: StageId = !messageComplete || !committed.message ? "message" : !committed.channel ? "channel" : "name";
-  const openStage = openOverride ?? derivedOpen;
+  const { openStage, toggleStage, commitStage, resetStages, committedIds } = useStageFlow<StageId>([
+    { id: "message", complete: messageComplete },
+    { id: "channel", complete: true },
+    { id: "name", complete: !isNew || name.trim() !== "" },
+  ]);
   const advancedCount = [imageUrl.trim(), dataPayloadText.trim() !== "" && dataPayloadText.trim() !== "{}" ? dataPayloadText : ""].filter(Boolean).length;
 
-  function toggleStage(stage: StageId) {
-    setOpenOverride(openStage === stage ? null : stage);
-  }
 
   const showForm = canConfigure && (isNew || editingName !== null);
 
@@ -200,7 +196,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                   complete={messageComplete}
                   open={openStage === "message"}
                   onToggle={() => toggleStage("message")}
-                  onCommit={() => setCommitted((previous) => (previous.message ? previous : { ...previous, message: true }))}
+                  onCommit={() => commitStage("message")}
                 >
                   <div className="space-y-3">
                     <Field label="Headline (optional)" hint="The bold line above a push notification. Text messages leave it out.">
@@ -255,13 +251,13 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                 <Stage
                   step={2}
                   title="Send it as"
-                  summary={channelLabel(channel)}
-                  complete={committed.channel}
+                  summary={channelBadgeLabel(channel)}
+                  complete={committedIds.has("channel")}
                   locked={!messageComplete}
                   lockHint="Write the message first"
                   open={openStage === "channel"}
                   onToggle={() => toggleStage("channel")}
-                  onCommit={() => setCommitted((previous) => (previous.channel ? previous : { ...previous, channel: true }))}
+                  onCommit={() => commitStage("channel")}
                 >
                   <ChannelPicker value={channel} onChange={setChannel} />
                 </Stage>
@@ -313,7 +309,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                 <div className="flex items-center gap-2">
                   <span className="text-body font-semibold text-foreground">{template.name}</span>
                   <Badge tone="neutral">Version {template.version}</Badge>
-                  <Badge tone="neutral">{channelLabel(channelFrom(template.channel))}</Badge>
+                  <Badge tone="neutral">{channelBadgeLabel(channelFrom(template.channel))}</Badge>
                 </div>
                 {template.description ? <p className="mt-1 text-body text-muted-foreground">{template.description}</p> : null}
                 <p className="mt-2 text-body text-muted-foreground">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>

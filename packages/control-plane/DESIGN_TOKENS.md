@@ -45,12 +45,13 @@ Weights: `font-semibold` for titles, buttons, and labels. Regular weight for bod
 - Only one stage body opens at a time. The first incomplete stage opens by default. Completed stages collapse to their summary. Click a header to reopen it.
 - Collapsed stage bodies stay mounted with `inert`. Keyboard and assistive tech skip them. Values stay in caller state.
 - `Disclosure` in `ui.tsx` holds optional detail inside a stage or form: Priority and fallback options, image link, app data, and in-app overrides. Its summary names non-default values. Default state shows no summary.
+- `Reveal` in `ui.tsx` is the shared grid-and-fade motion behind Stage and Disclosure bodies. Row expansions (Activity) use it directly.
 - The send composer and the message form share this pattern. Send stages: Audience, Channels, Message. Message stages: Message, Send it as, Name it.
 
 ## Rules
 
 - Add a value once, in `index.css`. Then use the token class.
 - Do not write hex, `white/[…]`, `text-[…px]`, `font-[…]`, `shadow-[…]`, `rounded-[…]`, or `duration-[…]` in a component.
-- Use primitives from `src/components/ui.tsx` before hand-rolled markup: `Button`, `Card`, `Badge`, `Field`, inputs, `ChoiceCard`, `Stage`, `Disclosure`, `ErrorBanner`, `WarningBanner`.
+- Use primitives from `src/components/ui.tsx` before hand-rolled markup: `Button`, `Card`, `Badge`, `Field`, inputs, `ChoiceCard`, `Stage`, `Disclosure`, `Reveal`, `ErrorBanner`, `WarningBanner`.
 - Focus on a choice card uses `has-focus-visible` ring. Add it to any new label that wraps a control.
 - `src/components/MessagePreview.tsx` is exempt. Its phone interior depicts a real device UI, not app UI. Its chrome (toggle, frame transitions) uses tokens.

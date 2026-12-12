@@ -19,7 +19,7 @@ function useMounted(): boolean {
 function ScreenFade({ children }: { children: ReactNode }) {
   const mounted = useMounted();
   return (
-    <div className={`flex min-h-0 flex-1 flex-col transition-opacity duration-150 ease-out motion-reduce:transition-none ${mounted ? "opacity-100" : "opacity-0"}`}>
+    <div className={`flex min-h-0 flex-1 flex-col transition-opacity duration-snap ease-out motion-reduce:transition-none ${mounted ? "opacity-100" : "opacity-0"}`}>
       {children}
     </div>
   );

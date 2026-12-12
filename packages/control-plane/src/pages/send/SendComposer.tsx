@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { usePublishPreview } from "../../components/previewRail";
-import { Button, Card, ChoiceCard, Disclosure, ErrorBanner, Field, MutedText, PanelTitle, Select, Stage, TextArea, TextInput, errorMessage } from "../../components/ui";
+import { Button, Card, ChoiceCard, Disclosure, ErrorBanner, Field, MutedText, PanelTitle, Select, Stage, TextArea, TextInput, errorMessage, useStageFlow } from "../../components/ui";
 import { templateVariableLabel } from "../../templateVariables";
 import { allChannels, channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
@@ -69,18 +69,14 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
   );
   usePublishPreview(railPreview);
 
-  const [openOverride, setOpenOverride] = useState<StageId | null>(null);
-  const [committed, setCommitted] = useState({ audience: false, channels: false });
   const channelsComplete = effectiveChannels.length > 0;
-  const derivedOpen: StageId =
-    !audienceReady || !committed.audience ? "audience" : !channelsComplete || !committed.channels ? "channels" : "message";
-  const openStage = openOverride ?? derivedOpen;
+  const { openStage, toggleStage, commitStage, resetStages } = useStageFlow<StageId>([
+    { id: "audience", complete: audienceReady },
+    { id: "channels", complete: channelsComplete },
+    { id: "message", complete: messageValid },
+  ]);
   const channelsLocked = !audienceReady;
   const messageLocked = !audienceReady || !channelsComplete;
-
-  function toggleStage(stage: StageId) {
-    setOpenOverride(openStage === stage ? null : stage);
-  }
 
   const audienceSummary =
     audience === "subscriber"
@@ -120,7 +116,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           complete={audienceReady}
           open={openStage === "audience"}
           onToggle={() => toggleStage("audience")}
-          onCommit={() => setCommitted((previous) => (previous.audience ? previous : { ...previous, audience: true }))}
+          onCommit={() => commitStage("audience")}
         >
           <div className="space-y-3">
             <div role="radiogroup" aria-label="Audience" className="grid gap-2 sm:grid-cols-3">
@@ -143,8 +139,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                       onChange={() => {
                         setAudience(choice.value);
                         setConfirmSlug("");
-                        setOpenOverride(null);
-                        setCommitted({ audience: false, channels: false });
+                        resetStages();
                         markDirty();
                       }}
                       className="mt-0.5 size-3.5 shrink-0 accent-foreground"
@@ -189,7 +184,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           lockHint="Choose an audience first"
           open={openStage === "channels"}
           onToggle={() => toggleStage("channels")}
-          onCommit={() => setCommitted((previous) => (previous.channels ? previous : { ...previous, channels: true }))}
+          onCommit={() => commitStage("channels")}
         >
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-3">
