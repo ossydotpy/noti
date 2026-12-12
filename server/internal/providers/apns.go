@@ -140,26 +140,91 @@ func (p *APNsProvider) Send(ctx context.Context, msg Message, cfg json.RawMessag
 	if !apnsDeviceTokenPattern.MatchString(msg.To) {
 		return failedResult("invalid-token-format", "invalid-token-format", false, true), nil
 	}
+	config, ok := parseAPNsConfig(cfg)
+	if !ok {
+		return apnsInvalidConfigResult(), nil
+	}
+	response, failure, err := p.post(ctx, config, msg, secrets["auth_key"])
+	if err != nil {
+		return Result{}, err
+	}
+	if failure != nil {
+		return *failure, nil
+	}
+	if response.statusCode == http.StatusOK {
+		return Result{Status: lifecycle.DeliverySent, ExternalID: response.apnsID}, nil
+	}
+	return mapAPNsError(apnsFailureReason(response.body, response.statusCode), response.statusCode), nil
+}
+
+func (p *APNsProvider) TestConnection(ctx context.Context, cfg json.RawMessage, secrets map[string]string) (bool, string) {
+	config, ok := parseAPNsConfig(cfg)
+	if !ok {
+		return false, "Validation failed: " + apnsProviderConfigErr
+	}
+	probe := Message{Channel: "push", To: apnsProbeDeviceToken, Title: "Test", Body: "Test"}
+	response, failure, err := p.post(ctx, config, probe, secrets["auth_key"])
+	if err != nil {
+		return false, "APNs API error: " + err.Error()
+	}
+	if failure != nil && failure.ErrorCode == apnsProviderConfigErr {
+		return false, "Validation failed: " + apnsProviderConfigErr
+	}
+	if failure != nil {
+		return false, "APNs API error: " + failure.ErrorCode
+	}
+	if response.statusCode == http.StatusOK {
+		return true, "Credentials are valid."
+	}
+	reason := apnsFailureReason(response.body, response.statusCode)
+	if apnsProbeAuthenticatedReasons[reason] {
+		return true, "Credentials are valid (APNs accepted the provider token)."
+	}
+	if apnsErrorMappings[reason].code == "invalid-credentials" {
+		return false, "APNs authentication failed: " + reason
+	}
+	return false, "APNs API error: " + reason
+}
+
+const apnsProbeDeviceToken = "0000000000000000000000000000000000000000000000000000000000000000"
+
+var apnsProbeAuthenticatedReasons = map[string]bool{
+	"BadDeviceToken":         true,
+	"DeviceTokenNotForTopic": true,
+}
+
+func parseAPNsConfig(cfg json.RawMessage) (apnsConfig, bool) {
 	var config apnsConfig
 	if !isEmptyConfig(cfg) {
 		if err := json.Unmarshal(cfg, &config); err != nil {
-			return apnsInvalidConfigResult(), nil
+			return apnsConfig{}, false
 		}
 	}
 	config.TeamID = strings.ToUpper(config.TeamID)
 	config.KeyID = strings.ToUpper(config.KeyID)
 	if config.TeamID == "" || config.KeyID == "" || config.BundleID == "" {
-		return apnsInvalidConfigResult(), nil
+		return apnsConfig{}, false
 	}
-	token, err := p.providerToken(config, secrets["auth_key"])
+	return config, true
+}
+
+type apnsResponse struct {
+	statusCode int
+	apnsID     string
+	body       []byte
+}
+
+func (p *APNsProvider) post(ctx context.Context, config apnsConfig, msg Message, authKey string) (apnsResponse, *Result, error) {
+	invalidConfig := apnsInvalidConfigResult()
+	token, err := p.providerToken(config, authKey)
 	if err != nil {
-		return apnsInvalidConfigResult(), nil
+		return apnsResponse{}, &invalidConfig, nil
 	}
 	baseURL := config.endpoint(p.BaseURL)
 	aps, payload := buildAPNsPayload(msg)
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
-		return apnsInvalidConfigResult(), nil
+		return apnsResponse{}, &invalidConfig, nil
 	}
 	pushType := "alert"
 	priority := "10"
@@ -177,7 +242,7 @@ func (p *APNsProvider) Send(ctx context.Context, msg Message, cfg json.RawMessag
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/3/device/"+msg.To, bytes.NewReader(payloadBytes))
 	if err != nil {
-		return apnsInvalidConfigResult(), nil
+		return apnsResponse{}, &invalidConfig, nil
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "bearer "+token)
@@ -190,32 +255,33 @@ func (p *APNsProvider) Send(ctx context.Context, msg Message, cfg json.RawMessag
 	response, err := p.clientFor(baseURL).Do(request)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return Result{}, ctxErr
+			return apnsResponse{}, nil, ctxErr
 		}
 		var networkError net.Error
 		if errors.As(err, &networkError) && networkError.Timeout() {
-			return failedResult("request-timeout", "request-timeout", true, false), nil
+			timeout := failedResult("request-timeout", "request-timeout", true, false)
+			return apnsResponse{}, &timeout, nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return failedResult("request-timeout", "request-timeout", true, false), nil
+			timeout := failedResult("request-timeout", "request-timeout", true, false)
+			return apnsResponse{}, &timeout, nil
 		}
 		if errors.Is(err, context.Canceled) {
-			return Result{}, err
+			return apnsResponse{}, nil, err
 		}
-		return failedResult("connection-error", "connection-error", true, false), nil
+		connection := failedResult("connection-error", "connection-error", true, false)
+		return apnsResponse{}, &connection, nil
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return Result{}, ctxErr
+			return apnsResponse{}, nil, ctxErr
 		}
-		return failedResult("connection-error", "connection-error", true, false), nil
+		connection := failedResult("connection-error", "connection-error", true, false)
+		return apnsResponse{}, &connection, nil
 	}
-	if response.StatusCode == http.StatusOK {
-		return Result{Status: lifecycle.DeliverySent, ExternalID: response.Header.Get("apns-id")}, nil
-	}
-	return mapAPNsError(apnsFailureReason(body, response.StatusCode), response.StatusCode), nil
+	return apnsResponse{statusCode: response.StatusCode, apnsID: response.Header.Get("apns-id"), body: body}, nil, nil
 }
 
 func (p *APNsProvider) providerToken(config apnsConfig, authKey string) (string, error) {
