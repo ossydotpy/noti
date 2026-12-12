@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listTemplates, putTemplate, type Template } from "../api/client";
+import { MessagePreview, PreviewRailProvider, usePreviewRailState } from "../components/MessagePreview";
 import { TemplatesPanel } from "./TemplatesPanel";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -16,11 +17,19 @@ vi.mock("../api/client", async (importOriginal) => {
   return { ...actual, listTemplates: vi.fn(), putTemplate: vi.fn() };
 });
 
+function RailPreview() {
+  const preview = usePreviewRailState();
+  return preview ? <MessagePreview message={preview.message} channel={preview.channel} /> : null;
+}
+
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TemplatesPanel slug="acme" projectName="Acme Store" canConfigure />
+      <PreviewRailProvider>
+        <TemplatesPanel slug="acme" projectName="Acme Store" canConfigure />
+        <RailPreview />
+      </PreviewRailProvider>
     </QueryClientProvider>,
   );
 }
