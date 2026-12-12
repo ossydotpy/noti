@@ -14,6 +14,10 @@
 // an unparseable auth key maps to invalid-provider-config terminal before any HTTP request
 // unparseable provider config maps to invalid-provider-config terminal before any HTTP request
 // the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret fields and a non-boolean use_sandbox
+// test connection probes a fake device token on the device path with the bundle topic and succeeds on BadDeviceToken or DeviceTokenNotForTopic
+// test connection reports authentication failure on InvalidProviderToken and an API error on BadTopic
+// test connection reports invalid-provider-config for unparseable config or an unparseable auth key with zero upstream requests
+// test connection reports connection-error when the upstream is unreachable
 
 package providers_test
 
@@ -691,6 +695,78 @@ func TestAPNsProvider(t *testing.T) {
 			if err := registry.ValidateConfig("apns", json.RawMessage(cfg)); err == nil {
 				t.Fatalf("cfg %s: got nil error, want validation failure", cfg)
 			}
+		}
+	})
+
+	t.Run("test connection probes a fake device token on the device path with the bundle topic and succeeds on BadDeviceToken or DeviceTokenNotForTopic", func(t *testing.T) {
+		for _, reason := range []string{"BadDeviceToken", "DeviceTokenNotForTopic"} {
+			upstream := &apnsRecordingUpstream{statusCode: http.StatusBadRequest, responseBody: `{"reason":"` + reason + `"}`}
+			server := httptest.NewServer(upstream)
+			valid, message := apnsProviderFor(server.URL).TestConnection(context.Background(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey))
+			server.Close()
+			if !valid || message != "Credentials are valid (APNs accepted the provider token)." {
+				t.Fatalf("%s: test connection got (%v, %q), want valid", reason, valid, message)
+			}
+			requests := upstream.recorded()
+			if len(requests) != 1 {
+				t.Fatalf("%s: upstream requests got %d, want 1", reason, len(requests))
+			}
+			if requests[0].path != "/3/device/0000000000000000000000000000000000000000000000000000000000000000" {
+				t.Fatalf("%s: probe path got %q", reason, requests[0].path)
+			}
+			if got := requests[0].header.Get("apns-topic"); got != apnsTestBundleID {
+				t.Fatalf("%s: apns-topic got %q, want %q", reason, got, apnsTestBundleID)
+			}
+			if !strings.HasPrefix(requests[0].header.Get("Authorization"), "bearer ") {
+				t.Fatalf("%s: authorization header got %q, want bearer token", reason, requests[0].header.Get("Authorization"))
+			}
+		}
+	})
+
+	t.Run("test connection reports authentication failure on InvalidProviderToken and an API error on BadTopic", func(t *testing.T) {
+		cases := []struct {
+			reason      string
+			status      int
+			wantMessage string
+		}{
+			{"InvalidProviderToken", http.StatusForbidden, "APNs authentication failed: InvalidProviderToken"},
+			{"BadTopic", http.StatusBadRequest, "APNs API error: BadTopic"},
+		}
+		for _, tc := range cases {
+			upstream := &apnsRecordingUpstream{statusCode: tc.status, responseBody: `{"reason":"` + tc.reason + `"}`}
+			server := httptest.NewServer(upstream)
+			valid, message := apnsProviderFor(server.URL).TestConnection(context.Background(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey))
+			server.Close()
+			if valid || message != tc.wantMessage {
+				t.Fatalf("%s: test connection got (%v, %q), want (false, %q)", tc.reason, valid, message, tc.wantMessage)
+			}
+		}
+	})
+
+	t.Run("test connection reports invalid-provider-config for unparseable config or an unparseable auth key with zero upstream requests", func(t *testing.T) {
+		upstream := &apnsRecordingUpstream{statusCode: http.StatusOK}
+		server := httptest.NewServer(upstream)
+		defer server.Close()
+		valid, message := apnsProviderFor(server.URL).TestConnection(context.Background(), json.RawMessage(`{not json`), apnsSecrets(authKey))
+		if valid || message != "Validation failed: invalid-provider-config" {
+			t.Fatalf("unparseable config: got (%v, %q)", valid, message)
+		}
+		valid, message = apnsProviderFor(server.URL).TestConnection(context.Background(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets("not a pem key"))
+		if valid || message != "Validation failed: invalid-provider-config" {
+			t.Fatalf("unparseable auth key: got (%v, %q)", valid, message)
+		}
+		if count := len(upstream.recorded()); count != 0 {
+			t.Fatalf("upstream requests got %d, want 0", count)
+		}
+	})
+
+	t.Run("test connection reports connection-error when the upstream is unreachable", func(t *testing.T) {
+		closed := httptest.NewServer(&apnsRecordingUpstream{statusCode: http.StatusOK})
+		closedURL := closed.URL
+		closed.Close()
+		valid, message := apnsProviderFor(closedURL).TestConnection(context.Background(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey))
+		if valid || message != "APNs API error: connection-error" {
+			t.Fatalf("unreachable upstream: got (%v, %q)", valid, message)
 		}
 	})
 }
