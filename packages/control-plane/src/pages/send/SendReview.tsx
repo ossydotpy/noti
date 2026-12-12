@@ -76,12 +76,7 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
             <MutedText className="text-xs">Messages go out immediately.</MutedText>
           </div>
         </Card>
-        <div className="rounded-md bg-[#1b1b1b] p-4 ring-1 ring-white/[0.06]">
-          <div className="text-[12px] font-[530] leading-4 text-faint">Preview</div>
-          <div className="mt-3">
-            <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
-          </div>
-        </div>
+        <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
       </div>
     </div>
   );
