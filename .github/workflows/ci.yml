@@ -158,7 +158,6 @@ jobs:
 
   docker:
     name: Docker image
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
