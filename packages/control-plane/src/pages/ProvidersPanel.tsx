@@ -90,6 +90,11 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
     onError: (caught) => setTestResult({ status: "failed", external_id: "", error_code: "", error_message: errorMessage(caught) }),
   });
 
+  const channelOrder = ["push", "sms", "in_app"];
+  const providersByChannel = [...channelOrder, ...[...new Set((providers.data ?? []).map((provider) => provider.channel))].filter((channel) => !channelOrder.includes(channel)).sort()]
+    .map((channel) => ({ channel, providers: (providers.data ?? []).filter((provider) => provider.channel === channel) }))
+    .filter((group) => group.providers.length > 0);
+
   const showForm = canConfigure && (adding || editing !== null);
 
   return (
@@ -180,8 +185,14 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
       ) : null}
       {providers.isLoading ? <MutedText>Loading your delivery services...</MutedText> : null}
       {providers.error ? <ErrorBanner message={errorMessage(providers.error)} /> : null}
-      <div className="space-y-3">
-        {(providers.data ?? []).map((provider) => (
+      <div className="space-y-6">
+        {providersByChannel.map(({ channel, providers: channelProviders }) => (
+          <section key={channel} className="space-y-3">
+            <div className="flex items-baseline gap-2">
+              <h3 className="text-body font-semibold text-muted-foreground">{channelLabel(channel)}</h3>
+              <span className="text-caption text-faint">{channelProviders.length} configured</span>
+            </div>
+            {channelProviders.map((provider) => (
           <Card key={`${provider.type}/${provider.name}`} className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -189,7 +200,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
                   {humanizeName(provider.type)} / {provider.name}
                 </div>
                 <div className="mt-1 text-caption text-muted-foreground">
-                  {channelLabel(provider.channel)} · order {provider.priority} · added {formatDateTime(provider.created_at)}
+                  order {provider.priority} · added {formatDateTime(provider.created_at)}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {Object.entries(provider.secret_status ?? {}).map(([logical, status]) => (
@@ -231,6 +242,8 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
               ) : null}
             </div>
           </Card>
+            ))}
+          </section>
         ))}
         {providers.data !== undefined && providers.data.length === 0 ? (
           <MutedText>No delivery services are configured yet. Add one to start sending.</MutedText>
