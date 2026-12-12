@@ -7,6 +7,12 @@ linters:
     - ineffassign
     - staticcheck
     - unused
+    - unparam
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - unparam
   settings:
     staticcheck:
       checks:
