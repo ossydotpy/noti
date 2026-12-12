@@ -8,6 +8,7 @@
 // stages reveal in order and collapsed stage fields stay inert
 // a completed stage can reopen from its header
 // a focused stage does not collapse until focus leaves it
+// probe status stays mounted while the next audience lookup runs
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -256,6 +257,14 @@ describe("SendPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Channels" }));
     expect(screen.getByLabelText("Subscriber external ID").closest("[inert]")).not.toBeNull();
     expect(screen.getByLabelText(/^Push/).closest("[inert]")).toBeNull();
+  });
+
+  it("keeps the probe status mounted while the next audience lookup runs", async () => {
+    renderPanel();
+    fireEvent.change(screen.getByLabelText("Subscriber external ID"), { target: { value: "alice" } });
+    await waitFor(() => expect(screen.getByText(/Can receive: push text in-app/)).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Subscriber external ID"), { target: { value: "alice2" } });
+    expect(screen.getByText(/Can receive: push text in-app/)).toBeTruthy();
   });
 
   it("shows an empty topic result as finished without polling the batch or linking activity", async () => {

@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   createAdminBroadcast,
   getAdminBroadcast,
@@ -59,11 +59,18 @@ export function useSendWorkflow({ slug, canSend }: { slug: string; canSend: bool
   const templateChannel: TemplateChannel = source === "saved" ? channelFrom(templates.data?.find((entry) => entry.name === templateName)?.channel ?? "*") : "*";
 
   const audienceValid = audience === "all" || (audience === "subscriber" ? externalID.trim() !== "" : topicSlug !== "");
-  const probeBody = useMemo(() => buildPreviewBody(audience, externalID, topicSlug, allChannels), [audience, externalID, topicSlug]);
+  const deferredExternalID = useDeferredValue(externalID);
+  const deferredAudienceValid =
+    audience === "all" || (audience === "subscriber" ? deferredExternalID.trim() !== "" : topicSlug !== "");
+  const probeBody = useMemo(
+    () => buildPreviewBody(audience, deferredExternalID, topicSlug, allChannels),
+    [audience, deferredExternalID, topicSlug],
+  );
   const probe = useQuery({
-    queryKey: ["send-probe", slug, audienceSignature(audience, externalID, topicSlug)],
+    queryKey: ["send-probe", slug, audienceSignature(audience, deferredExternalID, topicSlug)],
     queryFn: () => previewSend(slug, probeBody),
-    enabled: audienceValid,
+    enabled: deferredAudienceValid,
+    placeholderData: keepPreviousData,
   });
 
   const probeChannels = probe.data?.channels ?? [];
