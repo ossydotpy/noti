@@ -4,32 +4,45 @@
 // saving sends the default values as the template variables
 // removing a blank drops the default value it carried
 // malformed app data shows a readable error and does not save
+// the rail swaps between instance stats and the preview as the form opens and closes
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listTemplates, putTemplate, type Template } from "../api/client";
-import { MessagePreview, PreviewRailProvider, usePreviewRailState } from "../components/MessagePreview";
+import { Rail } from "../App";
+import { getInstanceHealth, listTemplates, putTemplate, type InstanceHealth, type Template } from "../api/client";
+import { PreviewRailProvider } from "../components/previewRail";
 import { TemplatesPanel } from "./TemplatesPanel";
 
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
-  return { ...actual, listTemplates: vi.fn(), putTemplate: vi.fn() };
+  return { ...actual, getInstanceHealth: vi.fn(), listTemplates: vi.fn(), putTemplate: vi.fn() };
 });
 
-function RailPreview() {
-  const preview = usePreviewRailState();
-  return preview ? <MessagePreview message={preview.message} channel={preview.channel} /> : null;
-}
+vi.mock("../auth/AuthContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../auth/AuthContext")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      session: { name: "Dev", prefix: "ns_test", scope: "full", expires_at: "2099-01-01T00:00:00Z", csrf_token: "" },
+      loading: false,
+      login: async () => {},
+      logout: async () => {},
+    }),
+  };
+});
 
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PreviewRailProvider>
-        <TemplatesPanel slug="acme" projectName="Acme Store" canConfigure />
-        <RailPreview />
-      </PreviewRailProvider>
+      <MemoryRouter>
+        <PreviewRailProvider>
+          <TemplatesPanel slug="acme" projectName="Acme Store" canConfigure />
+          <Rail />
+        </PreviewRailProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -41,6 +54,10 @@ function openComposer() {
 
 describe("TemplatesPanel", () => {
   beforeEach(() => {
+    vi.mocked(getInstanceHealth).mockResolvedValue({
+      doctor: { ok: true },
+      status: { database: { reachable: true, latency_ms: 1 }, projects: 2, deliveries_failed: 0 },
+    } as unknown as InstanceHealth);
     vi.mocked(listTemplates).mockResolvedValue([]);
     vi.mocked(putTemplate).mockResolvedValue({ name: "order_shipped", variables: { order_number: "1042" } } as unknown as Template);
   });
@@ -126,5 +143,18 @@ describe("TemplatesPanel", () => {
 
     expect(await screen.findByText('App data must be a JSON object, like {"order_id": "123"}.')).toBeTruthy();
     expect(putTemplate).not.toHaveBeenCalled();
+  });
+
+  it("swaps the rail between instance stats and the preview as the form opens and closes", () => {
+    renderPanel();
+    expect(screen.getByText("Undelivered")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "New message" }));
+    expect(screen.queryByText("Undelivered")).toBeNull();
+    expect(screen.getByText("Your message text appears here.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Undelivered")).toBeTruthy();
+    expect(screen.queryByText("Your message text appears here.")).toBeNull();
   });
 });

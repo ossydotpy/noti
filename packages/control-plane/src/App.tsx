@@ -5,7 +5,8 @@ import { Link, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import { getInstanceHealth, getProject } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { accessLabel } from "./capabilities";
-import { MessagePreview, PreviewRailProvider, usePreviewRailState } from "./components/MessagePreview";
+import { MessagePreview } from "./components/MessagePreview";
+import { PreviewRailProvider, usePreviewRailState } from "./components/previewRail";
 import { Button, DetailLink, MutedText, SectionHeader, StatRow } from "./components/ui";
 import { InstanceHealthPage } from "./pages/InstanceHealth";
 import { LoginPage } from "./pages/Login";
@@ -166,7 +167,7 @@ function Chrome() {
   );
 }
 
-function Rail() {
+export function Rail() {
   const { session } = useAuth();
   const health = useHealth();
   const status = health.data?.status;

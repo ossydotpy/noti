@@ -1,8 +1,8 @@
 import { CaretDown } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
-import { usePreviewRail } from "../components/MessagePreview";
+import { usePublishPreview } from "../components/previewRail";
 import { Badge, Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
 import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
@@ -160,11 +160,11 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
 
   const showForm = canConfigure && (isNew || editingName !== null);
 
-  const publishPreview = usePreviewRail();
-  useEffect(() => {
-    publishPreview(showForm ? { message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl }, channel } : null);
-  }, [publishPreview, showForm, projectName, previewTitle, previewBody, imageUrl, channel]);
-  useEffect(() => () => publishPreview(null), [publishPreview]);
+  const railPreview = useMemo(
+    () => (showForm ? { message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl }, channel } : null),
+    [showForm, projectName, previewTitle, previewBody, imageUrl, channel],
+  );
+  usePublishPreview(railPreview);
 
   return (
     <div className="space-y-4">

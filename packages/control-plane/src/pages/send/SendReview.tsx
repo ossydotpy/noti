@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { usePreviewRail } from "../../components/MessagePreview";
+import { useMemo } from "react";
+import { usePublishPreview } from "../../components/previewRail";
 import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, errorMessage } from "../../components/ui";
 import { channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
@@ -25,11 +25,11 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
     templateChannel,
   } = workflow;
 
-  const publishPreview = usePreviewRail();
-  useEffect(() => {
-    publishPreview({ message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }, channel: templateChannel });
-  }, [publishPreview, projectName, previewTitle, previewBody, sourceImage, templateChannel]);
-  useEffect(() => () => publishPreview(null), [publishPreview]);
+  const railPreview = useMemo(
+    () => ({ message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }, channel: templateChannel }),
+    [projectName, previewTitle, previewBody, sourceImage, templateChannel],
+  );
+  usePublishPreview(railPreview);
 
   return (
     <div className="space-y-4">

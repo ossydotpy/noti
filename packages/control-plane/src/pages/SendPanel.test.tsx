@@ -26,6 +26,7 @@ import {
   type NotificationBatch,
   type SendPreview,
 } from "../api/client";
+import { PreviewRailProvider } from "../components/previewRail";
 import { SendPanel } from "./SendPanel";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -69,7 +70,9 @@ function renderPanel() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SendPanel slug="acme" projectName="Acme Store" canSend />
+        <PreviewRailProvider>
+          <SendPanel slug="acme" projectName="Acme Store" canSend />
+        </PreviewRailProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
