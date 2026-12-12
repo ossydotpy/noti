@@ -5,6 +5,8 @@
 // removing a blank drops the default value it carried
 // malformed app data shows a readable error and does not save
 // the rail swaps between instance stats and the preview as the form opens and closes
+// message stages reveal in order and collapsed stage fields stay inert
+// a focused message stage does not collapse until focus leaves it
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -143,6 +145,25 @@ describe("TemplatesPanel", () => {
 
     expect(await screen.findByText('App data must be a JSON object, like {"order_id": "123"}.')).toBeTruthy();
     expect(putTemplate).not.toHaveBeenCalled();
+  });
+
+  it("reveals message stages in order and keeps collapsed stage fields inert", async () => {
+    openComposer();
+    expect(screen.queryByRole("button", { name: "Send it as" })).toBeNull();
+    expect(screen.getByLabelText("Message name").closest("[inert]")).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Order shipped." } });
+    expect(screen.getByRole("button", { name: "Send it as" })).toBeTruthy();
+    fireEvent.blur(screen.getByLabelText("Message"));
+    await waitFor(() => expect(screen.getByLabelText(/^Push/).closest("[inert]")).toBeNull());
+  });
+
+  it("keeps the message stage open while its field has focus", () => {
+    openComposer();
+    const message = screen.getByLabelText("Message");
+    fireEvent.change(message, { target: { value: "Order shipped." } });
+    expect(message.closest("[inert]")).toBeNull();
+    fireEvent.blur(message);
+    expect(message.closest("[inert]")).not.toBeNull();
   });
 
   it("swaps the rail between instance stats and the preview as the form opens and closes", () => {
