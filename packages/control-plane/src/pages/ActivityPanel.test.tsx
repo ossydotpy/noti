@@ -81,6 +81,10 @@ describe("ActivityPanel", () => {
     expect(screen.getByText(/2 delivered/)).toBeTruthy();
     expect(screen.getByText(/1 failed/)).toBeTruthy();
     expect(screen.getByText(/alice/)).toBeTruthy();
+    expect(screen.getByText("Recipient")).toBeTruthy();
+    expect(screen.getByText("Channels")).toBeTruthy();
+    expect(screen.getByText("Result")).toBeTruthy();
+    expect(screen.getByText("Sent")).toBeTruthy();
   });
 
   it("shows one dismissible pill for an active batch filter", async () => {

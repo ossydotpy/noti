@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CaretDown, X } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   cancelAdminBroadcast,
@@ -40,6 +40,38 @@ function channelText(channels: string[] | null | undefined): string {
   return (channels ?? []).map((channel) => channelLabels[channel as SendChannel] ?? humanizeName(channel)).join(", ");
 }
 
+function shortDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function MetaCell({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="min-w-0">
+      <span className="block text-badge font-semibold tracking-wide text-faint uppercase">{label}</span>
+      <span className="mt-0.5 block truncate text-caption text-muted-foreground">{children}</span>
+    </span>
+  );
+}
+
+function outcomeText(notification: AdminNotification): ReactNode {
+  if (notification.delivery_count === 0) {
+    return "No deliveries";
+  }
+  if (notification.success_count === 0 && notification.failure_count === 0) {
+    return `${notification.delivery_count} ${notification.delivery_count === 1 ? "delivery" : "deliveries"}`;
+  }
+  return (
+    <>
+      {notification.success_count} delivered
+      {notification.failure_count > 0 ? <span className="text-danger"> · {notification.failure_count} failed</span> : null}
+    </>
+  );
+}
+
 function NotificationRow({ slug, notification }: { slug: string; notification: AdminNotification }) {
   const [open, setOpen] = useState(false);
   const detail = useQuery({
@@ -58,21 +90,13 @@ function NotificationRow({ slug, notification }: { slug: string; notification: A
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-semibold text-foreground">{headline}</span>
-          <span className="mt-0.5 block truncate text-caption text-faint">
-            <span className="font-mono">{notification.subscriber_external_id}</span>
-            {notification.channels?.length ? <> · {channelText(notification.channels)}</> : null}
-            {notification.delivery_count === 0 ? (
-              " · No deliveries"
-            ) : notification.success_count > 0 || notification.failure_count > 0 ? (
-              <>
-                {" "}
-                · {notification.success_count} delivered
-                {notification.failure_count > 0 ? <span className="text-danger"> · {notification.failure_count} failed</span> : null}
-              </>
-            ) : (
-              <> · {notification.delivery_count} {notification.delivery_count === 1 ? "delivery" : "deliveries"}</>
-            )}{" "}
-            · {formatDateTime(notification.created_at)} · by {notification.admin_key_name ?? "API"}
+          <span className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-2 lg:grid-cols-4">
+            <MetaCell label="Recipient">
+              <span className="font-mono">{notification.subscriber_external_id}</span>
+            </MetaCell>
+            <MetaCell label="Channels">{notification.channels?.length ? channelText(notification.channels) : "—"}</MetaCell>
+            <MetaCell label="Result">{outcomeText(notification)}</MetaCell>
+            <MetaCell label="Sent">{shortDateTime(notification.created_at)}</MetaCell>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -82,14 +106,14 @@ function NotificationRow({ slug, notification }: { slug: string; notification: A
       </button>
       <Reveal open={open}>
         <div className="px-4 pb-4">
-          <NotificationDetail detail={detail} />
+          <NotificationDetail detail={detail} headline={headline} />
         </div>
       </Reveal>
     </div>
   );
 }
 
-function NotificationDetail({ detail }: { detail: { data?: AdminNotificationDetail; error: unknown; isLoading: boolean } }) {
+function NotificationDetail({ detail, headline }: { detail: { data?: AdminNotificationDetail; error: unknown; isLoading: boolean }; headline: string }) {
   if (detail.isLoading) {
     return <MutedText className="text-caption">Loading deliveries...</MutedText>;
   }
@@ -102,7 +126,9 @@ function NotificationDetail({ detail }: { detail: { data?: AdminNotificationDeta
   return (
     <div>
       <dl>
+        <StatRow label="Message" value={<span className="break-words">{headline}</span>} />
         <StatRow label="Created" value={formatDateTime(detail.data.created_at)} />
+        <StatRow label="Sent by" value={detail.data.admin_key_name ?? "API"} />
         <StatRow label="Batch" value={<span className="break-all font-mono text-caption">{detail.data.batch_id}</span>} />
       </dl>
       <div className="mt-3 space-y-2">
@@ -143,9 +169,6 @@ function BroadcastRow({ slug, broadcast, canSend }: { slug: string; broadcast: A
           <span className="text-body font-semibold tabular-nums text-foreground">
             {broadcast.notifications_created} of {broadcast.subscriber_count} created
           </span>
-          <span className="text-caption text-faint">
-            {formatDateTime(broadcast.created_at)} · by {broadcast.admin_key_name ?? "API"}
-          </span>
         </div>
         <div
           role="progressbar"
@@ -157,6 +180,9 @@ function BroadcastRow({ slug, broadcast, canSend }: { slug: string; broadcast: A
         >
           <div className="h-full rounded-full bg-foreground transition-[width] duration-200 ease-out motion-reduce:transition-none" style={{ width: `${percent}%` }} />
         </div>
+        <p className="mt-1.5 text-caption text-faint">
+          {shortDateTime(broadcast.created_at)} · by {broadcast.admin_key_name ?? "API"}
+        </p>
         {cancel.error ? <ErrorBanner message={errorMessage(cancel.error)} /> : null}
       </div>
       {canSend && active ? (
