@@ -105,21 +105,21 @@ export function ProjectsPage() {
             {creating ? "Fill in the form above to add your first project." : configureAllowed ? "No projects yet. Use New project to add your first one." : "No projects yet."}
           </MutedText>
         ) : (
-          <ul className="divide-y divide-white/[0.14]">
+          <ul className="divide-y divide-line">
             {(projects.data ?? []).map((project) => (
               <li key={project.id}>
                 <Link
                   to={`/projects/${encodeURIComponent(project.slug)}`}
-                  className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-[85ms] ease-out hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/35"
+                  className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-fast ease-out hover:bg-fill-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-[600] leading-5 text-foreground">{project.name}</span>
-                    <span className="block truncate font-mono text-[13px] leading-5 text-faint">{project.slug}</span>
+                    <span className="block truncate text-body font-semibold leading-5 text-foreground">{project.name}</span>
+                    <span className="block truncate font-mono text-caption leading-5 text-faint">{project.slug}</span>
                   </span>
                   <CaretRight
                     size={14}
                     weight="bold"
-                    className="shrink-0 text-faint transition-[color,transform] duration-[85ms] ease-out group-hover:translate-x-px group-hover:text-muted-foreground"
+                    className="shrink-0 text-faint transition-[color,transform] duration-fast ease-out group-hover:translate-x-px group-hover:text-muted-foreground"
                   />
                 </Link>
               </li>

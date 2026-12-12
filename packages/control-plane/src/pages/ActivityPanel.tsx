@@ -42,21 +42,21 @@ function NotificationRow({ slug, notification }: { slug: string; notification: A
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full flex-wrap items-start justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+        className="flex w-full flex-wrap items-start justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[13px] text-muted-foreground">{notification.subscriber_external_id}</span>
+            <span className="font-mono text-caption text-muted-foreground">{notification.subscriber_external_id}</span>
             <Badge tone={statusTone(notification.status)}>{notification.status}</Badge>
-            <span className="text-[13px] text-faint">{formatDateTime(notification.created_at)}</span>
+            <span className="text-caption text-faint">{formatDateTime(notification.created_at)}</span>
           </div>
-          <div className="mt-1 truncate text-[14px] font-[600] leading-5 text-foreground">{notification.title ?? notification.body ?? "(no text)"}</div>
-          <div className="mt-1 text-[13px] leading-5 text-faint">
+          <div className="mt-1 truncate text-body font-semibold leading-5 text-foreground">{notification.title ?? notification.body ?? "(no text)"}</div>
+          <div className="mt-1 text-caption leading-5 text-faint">
             {channelList(notification.channels)} · deliveries {notification.delivery_count} · success {notification.success_count} · failed {notification.failure_count} ·{" "}
             {notification.admin_key_name ?? "API"}
           </div>
         </div>
-        <span className="text-[13px] text-faint">{open ? "Hide" : "Details"}</span>
+        <span className="text-caption text-faint">{open ? "Hide" : "Details"}</span>
       </button>
       {open ? <NotificationDetail detail={detail} /> : null}
     </Card>
@@ -74,13 +74,13 @@ function NotificationDetail({ detail }: { detail: { data?: AdminNotificationDeta
     return null;
   }
   return (
-    <div className="mt-3 border-t border-white/[0.14] pt-3">
-      <div className="text-[13px] leading-5 text-faint">
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="text-caption leading-5 text-faint">
         Created {formatDateTime(detail.data.created_at)} · batch <span className="font-mono">{detail.data.batch_id}</span>
       </div>
       <div className="mt-2 space-y-2">
         {(detail.data.deliveries ?? []).map((delivery) => (
-          <div key={delivery.id} className="rounded-md bg-[#1b1b1b] px-3 py-2 text-[13px] leading-5 ring-1 ring-white/[0.16]">
+          <div key={delivery.id} className="rounded-md bg-field px-3 py-2 text-caption leading-5 ring-1 ring-line">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={statusTone(delivery.status)}>{delivery.status}</Badge>
               <span className="text-foreground-secondary">{delivery.channel}</span>
@@ -91,7 +91,7 @@ function NotificationDetail({ detail }: { detail: { data?: AdminNotificationDeta
             {delivery.error_message ? <div className="mt-1 text-danger">{delivery.error_message}</div> : null}
           </div>
         ))}
-        {(detail.data.deliveries ?? []).length === 0 ? <MutedText className="text-[13px]">No deliveries were created.</MutedText> : null}
+        {(detail.data.deliveries ?? []).length === 0 ? <MutedText className="text-caption">No deliveries were created.</MutedText> : null}
       </div>
     </div>
   );
@@ -108,16 +108,16 @@ function BroadcastRow({ slug, broadcast, canSend }: { slug: string; broadcast: A
   });
   const active = broadcast.status === "pending" || broadcast.status === "fanning_out";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.14] py-2 last:border-b-0">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={statusTone(broadcast.status)}>{broadcast.status}</Badge>
-          <span className="text-[13px] text-faint">{formatDateTime(broadcast.created_at)}</span>
-          <span className="text-[13px] text-muted-foreground">
+          <span className="text-caption text-faint">{formatDateTime(broadcast.created_at)}</span>
+          <span className="text-caption text-muted-foreground">
             {broadcast.notifications_created} of {broadcast.subscriber_count} created
           </span>
         </div>
-        <div className="mt-1 text-[13px] leading-5 text-faint">by {broadcast.admin_key_name ?? "API"}</div>
+        <div className="mt-1 text-caption leading-5 text-faint">by {broadcast.admin_key_name ?? "API"}</div>
         {cancel.error ? <ErrorBanner message={errorMessage(cancel.error)} /> : null}
       </div>
       {canSend && active ? (
@@ -217,7 +217,7 @@ export function ActivityPanel({ slug, canSend }: { slug: string; canSend: boolea
             </div>
           </Field>
         </div>
-        {batchFilter ? <MutedText className="text-[13px]">Showing one send: <span className="font-mono">{batchFilter}</span></MutedText> : null}
+        {batchFilter ? <MutedText className="text-caption">Showing one send: <span className="font-mono">{batchFilter}</span></MutedText> : null}
       </Card>
       {broadcasts.data && broadcasts.data.data.length > 0 ? (
         <Card className="p-4">

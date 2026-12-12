@@ -24,26 +24,26 @@ export function LoginPage() {
   return (
     <div className="dark flex h-dvh flex-col overflow-hidden bg-deep px-2 pb-2 text-foreground">
       <header className="flex h-11 shrink-0 items-center px-2">
-        <span className="flex h-8 items-center gap-2 px-1.5 text-[14px] font-[600]">
-          <span className="grid size-[18px] place-items-center rounded-[5px] bg-white/[0.08] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)]">
+        <span className="flex h-8 items-center gap-2 px-1.5 text-body font-semibold">
+          <span className="grid size-4.5 place-items-center rounded-chip bg-fill ring-1 ring-inset ring-line">
             <Bell size={11} weight="fill" />
           </span>
           noti
         </span>
-        <span aria-hidden className="mx-1 h-3.5 w-px bg-white/[0.08]" />
-        <span className="text-[14px] text-faint">control plane</span>
+        <span aria-hidden className="mx-1 h-3.5 w-px bg-fill" />
+        <span className="text-body text-faint">control plane</span>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[10px] rounded-b-[14px] bg-background shadow-[var(--shadow-raised)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-panel rounded-b-panel-lg bg-background shadow-raised">
         <main className="flex flex-1 items-center justify-center overflow-y-auto px-6 pb-16">
-          <div className="w-full max-w-[380px]">
-            <h1 className="text-[24px] font-[600] leading-7 tracking-[-0.01em] text-foreground">Welcome to noti</h1>
+          <div className="w-full max-w-95">
+            <h1 className="text-display font-semibold leading-7 tracking-tighten text-foreground">Welcome to noti</h1>
             <MutedText className="mt-1.5">Sign in to manage your projects and the messages they send.</MutedText>
             <Card className="mt-6 p-5">
               <LoginForm onSubmit={handleSubmit} error={error} />
             </Card>
-            <p className="mt-4 text-[13px] leading-5 text-faint">
+            <p className="mt-4 text-caption leading-5 text-faint">
               No key yet? Ask whoever set up this server, or create one with{" "}
-              <code className="font-mono text-[13px] text-muted-foreground">noti admin create</code>. You stay signed in for two hours, and the key itself
+              <code className="font-mono text-caption text-muted-foreground">noti admin create</code>. You stay signed in for two hours, and the key itself
               never stays in your browser.
             </p>
           </div>
