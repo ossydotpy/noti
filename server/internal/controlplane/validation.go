@@ -149,8 +149,8 @@ func ValidateTemplate(name string, channel string, content map[string]any) Field
 	if name == "" {
 		fields.Add("name", "name is required")
 	}
-	if channel != "push" && channel != "sms" && channel != "*" {
-		fields.Add("channel", fmt.Sprintf("invalid channel %q: must be one of push, sms, *", channel))
+	if channel != "push" && channel != "sms" && channel != "in_app" && channel != "*" {
+		fields.Add("channel", fmt.Sprintf("invalid channel %q: must be one of push, sms, in_app, *", channel))
 	}
 	if content == nil {
 		fields.Add("content", "content is required")

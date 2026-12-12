@@ -81,7 +81,8 @@ export function useSendWorkflow({ slug, canSend }: { slug: string; canSend: bool
   };
   const channelReason = (channel: SendChannel): string | null => {
     if (!compatibility(channel)) {
-      return templateChannel === "sms" ? "This message is for text messages." : "This message is for push notifications.";
+      const purpose: Record<string, string> = { push: "push notifications", sms: "text messages", in_app: "in-app messages" };
+      return `This message is for ${purpose[templateChannel] ?? "another channel"}.`;
     }
     const entry = probeChannels.find((item) => item.channel === channel);
     if (!entry) {

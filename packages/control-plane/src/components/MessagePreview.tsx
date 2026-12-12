@@ -41,9 +41,10 @@ function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange:
         <button
           key={option.value}
           type="button"
+          aria-label={option.ariaLabel}
           aria-pressed={active === option.value}
           onClick={() => onChange(option.value)}
-          className={`h-7 rounded-chip px-3 text-caption font-semibold transition-[transform,translate,scale,background-color,color] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+          className={`h-7 whitespace-nowrap rounded-chip px-3 text-caption font-semibold transition-[transform,translate,scale,background-color,color] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
             active === option.value ? "bg-fill-strong text-foreground" : "text-faint hover:text-foreground"
           }`}
         >
@@ -57,7 +58,7 @@ function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange:
 function StatusBar({ light }: { light: boolean }) {
   const tone = light ? "text-white" : "text-zinc-900";
   return (
-    <div className={`relative z-30 flex items-center justify-between px-7 pt-3.5 text-[11px] font-semibold tracking-tight ${tone}`}>
+    <div className={`absolute inset-x-0 top-0 z-30 flex items-center justify-between px-7 pt-3.5 text-[11px] font-semibold tracking-tight ${tone}`}>
       <span>9:41</span>
       <div className="flex items-center gap-1.5">
         <svg className="h-3 w-3.5" viewBox="0 0 18 12" fill="currentColor" aria-hidden>
@@ -84,7 +85,7 @@ function PushScreen({ message }: { message: PreviewMessage }) {
   const { appName, title, body, imageUrl } = message;
   const isPlaceholder = body.trim() === "";
   return (
-    <div className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[#101312] px-3.5 pb-6 pt-8 text-white">
+    <div className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[#101312] px-3.5 pb-6 pt-12 text-white">
       <div aria-hidden className="pointer-events-none absolute -top-16 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-[#c8f56a]/15 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -bottom-10 right-0 h-56 w-56 rounded-full bg-[#8ec9f5]/10 blur-3xl" />
       <div className="relative z-10 flex flex-col items-center">
@@ -129,7 +130,7 @@ function SmsScreen({ message }: { message: PreviewMessage }) {
   const { appName, body } = message;
   const isPlaceholder = body.trim() === "";
   return (
-    <div className="flex flex-1 flex-col bg-white">
+    <div className="flex flex-1 flex-col bg-white pt-9">
       <div className="flex flex-col items-center border-b border-zinc-200/80 bg-zinc-50/90 px-3 pb-2.5 pt-3">
         <div className="flex w-full items-center justify-between">
           <span className="text-[#0a84ff]">
@@ -179,6 +180,42 @@ function SmsScreen({ message }: { message: PreviewMessage }) {
   );
 }
 
+function InAppScreen({ message }: { message: PreviewMessage }) {
+  const { appName, title, body, imageUrl } = message;
+  const isPlaceholder = body.trim() === "";
+  return (
+    <div className="flex flex-1 flex-col bg-zinc-50">
+      <div className="px-4 pb-1 pt-10">
+        <div className="text-[17px] font-bold text-zinc-900">Notifications</div>
+        <div className="text-[11px] font-medium text-zinc-400">Your inbox</div>
+      </div>
+      <div className="space-y-2.5 px-3.5 py-3">
+        <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-zinc-200/80">
+          <div className="flex items-start gap-2.5">
+            <AppIcon name={appName} className="h-8 w-8 shrink-0 rounded-lg bg-zinc-900 text-white" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">{appName}</span>
+                <span className="shrink-0 text-[10px] text-zinc-400">now</span>
+              </div>
+              {title.trim() === "" ? null : <p className="mt-1 text-[13px] font-semibold leading-snug text-zinc-900">{title}</p>}
+              <p className={`mt-0.5 line-clamp-4 text-[12px] leading-snug ${isPlaceholder ? "italic text-zinc-400" : "text-zinc-600"}`}>
+                {isPlaceholder ? "Your message text appears here." : body}
+              </p>
+            </div>
+          </div>
+          {imageUrl.trim() === "" ? null : <img src={imageUrl} alt="Notification image" className="mt-2.5 max-h-36 w-full rounded-xl object-cover" />}
+        </div>
+        <div aria-hidden className="rounded-2xl bg-white/70 p-3 ring-1 ring-zinc-200/60">
+          <div className="h-2.5 w-24 rounded-full bg-zinc-200" />
+          <div className="mt-2 h-2.5 w-40 rounded-full bg-zinc-200" />
+          <div className="mt-2 h-2.5 w-28 rounded-full bg-zinc-200" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MessagePreview({ message, channel }: { message: PreviewMessage; channel: TemplateChannel }) {
   const available = previewChannelsFor(channel);
   const [selected, setSelected] = useState<PreviewChannel>("push");
@@ -203,7 +240,9 @@ export function MessagePreview({ message, channel }: { message: PreviewMessage; 
               <div className="h-2.5 w-2.5 rounded-full bg-zinc-900 ring-1 ring-zinc-800" />
             </div>
             <StatusBar light={active === "push"} />
-            <ScreenFade key={active}>{active === "push" ? <PushScreen message={message} /> : <SmsScreen message={message} />}</ScreenFade>
+            <ScreenFade key={active}>
+              {active === "push" ? <PushScreen message={message} /> : active === "in_app" ? <InAppScreen message={message} /> : <SmsScreen message={message} />}
+            </ScreenFade>
             <div aria-hidden className={`pointer-events-none absolute bottom-2 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full ${active === "push" ? "bg-white/80" : "bg-zinc-900/80"}`} />
           </div>
         </div>

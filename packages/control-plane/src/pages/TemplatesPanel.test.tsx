@@ -154,7 +154,7 @@ describe("TemplatesPanel", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Order shipped." } });
     expect(screen.getByRole("button", { name: "Send it as" })).toBeTruthy();
     fireEvent.blur(screen.getByLabelText("Message"));
-    await waitFor(() => expect(screen.getByLabelText(/^Push/).closest("[inert]")).toBeNull());
+    await waitFor(() => expect(screen.getByLabelText(/^PushA lock screen/).closest("[inert]")).toBeNull());
   });
 
   it("keeps the message stage open while its field has focus", () => {
