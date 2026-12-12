@@ -155,6 +155,26 @@ export function WarningBanner({ children }: { children: ReactNode }) {
   );
 }
 
+function Reveal({ open, id, children }: { open: boolean; id: string; children: ReactNode }) {
+  return (
+    <div
+      id={id}
+      className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div
+          inert={!open}
+          className={`transition-[opacity,transform] ease-out motion-reduce:transition-none ${
+            open ? "translate-y-0 opacity-100 duration-200" : "translate-y-1 opacity-0 duration-snap"
+          }`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Disclosure({ title, summary, children }: { title: ReactNode; summary?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -171,13 +191,11 @@ export function Disclosure({ title, summary, children }: { title: ReactNode; sum
           <span className="text-body font-semibold text-muted-foreground">{title}</span>
           {summary ? <span className="truncate text-caption text-faint">{summary}</span> : null}
         </span>
-        <CaretDown size={14} className={`shrink-0 text-faint transition-transform duration-fast ease-out ${open ? "rotate-180" : ""}`} />
+        <CaretDown size={14} className={`shrink-0 text-faint transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
       </button>
-      {open ? (
-        <div id={panelId} role="region" className="animate-in fade-in slide-in-from-top-1 px-3 pb-3 duration-150 ease-out motion-reduce:animate-none">
-          {children}
-        </div>
-      ) : null}
+      <Reveal open={open} id={panelId}>
+        <div className="px-3 pb-3">{children}</div>
+      </Reveal>
     </div>
   );
 }
@@ -191,6 +209,7 @@ export function Stage({
   lockHint,
   open,
   onToggle,
+  onCommit,
   children,
 }: {
   step: number;
@@ -201,19 +220,32 @@ export function Stage({
   lockHint?: ReactNode;
   open: boolean;
   onToggle: () => void;
+  onCommit?: () => void;
   children: ReactNode;
 }) {
   const bodyId = useId();
   return (
-    <section>
+    <section
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          onCommit?.();
+        }
+      }}
+    >
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden
-          className={`grid size-5 shrink-0 place-items-center rounded-full text-caption font-semibold ${
+          className={`grid size-5 shrink-0 place-items-center rounded-full text-caption font-semibold transition-colors duration-200 ease-out ${
             complete ? "bg-foreground text-background" : "bg-fill text-muted-foreground ring-1 ring-line"
           }`}
         >
-          {complete ? <Check size={12} weight="bold" /> : step}
+          {complete ? (
+            <span className="animate-in fade-in zoom-in-95 duration-150 ease-out motion-reduce:animate-none">
+              <Check size={12} weight="bold" />
+            </span>
+          ) : (
+            step
+          )}
         </span>
         {locked ? (
           <span className="text-body font-semibold text-faint">{title}</span>
@@ -226,23 +258,14 @@ export function Stage({
             className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span className="text-body font-semibold text-foreground">{title}</span>
-            <CaretDown size={13} className={`text-faint transition-transform duration-fast ease-out ${open ? "rotate-180" : ""}`} />
+            <CaretDown size={13} className={`text-faint transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
           </button>
         )}
         <span className="ml-auto min-w-0 truncate text-caption text-faint">{locked ? lockHint : open ? null : summary}</span>
       </div>
-      <div
-        id={bodyId}
-        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-        }`}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div inert={!open} className="pt-3">
-            {children}
-          </div>
-        </div>
-      </div>
+      <Reveal open={open} id={bodyId}>
+        <div className="pt-3">{children}</div>
+      </Reveal>
     </section>
   );
 }

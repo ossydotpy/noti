@@ -70,8 +70,10 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
   usePublishPreview(railPreview);
 
   const [openOverride, setOpenOverride] = useState<StageId | null>(null);
+  const [committed, setCommitted] = useState({ audience: false, channels: false });
   const channelsComplete = effectiveChannels.length > 0;
-  const derivedOpen: StageId = !audienceReady ? "audience" : !channelsComplete ? "channels" : "message";
+  const derivedOpen: StageId =
+    !audienceReady || !committed.audience ? "audience" : !channelsComplete || !committed.channels ? "channels" : "message";
   const openStage = openOverride ?? derivedOpen;
   const channelsLocked = !audienceReady;
   const messageLocked = !audienceReady || !channelsComplete;
@@ -118,6 +120,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           complete={audienceReady}
           open={openStage === "audience"}
           onToggle={() => toggleStage("audience")}
+          onCommit={() => setCommitted((previous) => (previous.audience ? previous : { ...previous, audience: true }))}
         >
           <div className="space-y-3">
             <div role="radiogroup" aria-label="Audience" className="grid gap-2 sm:grid-cols-3">
@@ -141,6 +144,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                         setAudience(choice.value);
                         setConfirmSlug("");
                         setOpenOverride(null);
+                        setCommitted({ audience: false, channels: false });
                         markDirty();
                       }}
                       className="mt-0.5 size-3.5 shrink-0 accent-foreground"
@@ -185,6 +189,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           lockHint="Choose an audience first"
           open={openStage === "channels"}
           onToggle={() => toggleStage("channels")}
+          onCommit={() => setCommitted((previous) => (previous.channels ? previous : { ...previous, channels: true }))}
         >
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-3">

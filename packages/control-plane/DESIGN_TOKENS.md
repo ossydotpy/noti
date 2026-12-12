@@ -31,9 +31,12 @@ Weights: `font-semibold` for titles, buttons, and labels. Regular weight for bod
 
 ## Motion
 
-- `duration-fast` is 85ms. Colour and press transitions use it.
+- `duration-fast` is 85ms. Colour and press transitions use it. `duration-snap` is 120ms for exits.
 - `ease-out` is the custom strong curve from the token file. Enter and exit use it.
 - Buttons scale to 0.97 on press. Dialogs enter at 200ms from scale 0.95 with opacity. Dialogs keep centre origin. Popovers do not exist in this UI.
+- Stage and Disclosure bodies share one motion: height and content move together at 200ms on open, content fades out at 120ms on close. Both retarget mid-flight. No stagger exists between stages or inside a stage body.
+- A stage auto-opens the next step only after focus leaves the current stage. `Stage` reports that moment through `onCommit`. A focused stage never collapses under the user.
+- Step panels swap with a 200ms fade and 4px rise. Forward steps rise from below. Back steps drop from above.
 - Reduced motion removes transform and position motion. Opacity and colour fade at 120ms instead.
 
 ## Staged disclosure

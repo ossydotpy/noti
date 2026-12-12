@@ -7,6 +7,7 @@
 // fallback sms warning uses the potential fallback reach
 // stages reveal in order and collapsed stage fields stay inert
 // a completed stage can reopen from its header
+// a focused stage does not collapse until focus leaves it
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -235,7 +236,18 @@ describe("SendPanel", () => {
     expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Subscriber external ID"), { target: { value: "alice" } });
     await waitFor(() => expect((screen.getByLabelText(/^Push/) as HTMLInputElement).disabled).toBe(false));
+    fireEvent.blur(screen.getByLabelText("Subscriber external ID"));
+    fireEvent.blur(screen.getByLabelText(/^Push/));
     await waitFor(() => expect(screen.getByLabelText("Message").closest("[inert]")).toBeNull());
+  });
+
+  it("keeps the audience stage open while its field has focus", async () => {
+    renderPanel();
+    const id = screen.getByLabelText("Subscriber external ID");
+    fireEvent.change(id, { target: { value: "alice" } });
+    expect(id.closest("[inert]")).toBeNull();
+    fireEvent.blur(id);
+    expect(id.closest("[inert]")).not.toBeNull();
   });
 
   it("reopens a completed stage from its header", async () => {
