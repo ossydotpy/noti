@@ -264,13 +264,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
         </div>
       </Card>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="rounded-md bg-[#1b1b1b] p-4 ring-1 ring-white/[0.06]">
-          <div className="text-[12px] font-[530] leading-4 text-faint">Live preview</div>
-          <div className="mt-3">
-            <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
-          </div>
-          <p className="mt-3 text-[12px] leading-[18px] text-faint">The preview uses sample subscriber details.</p>
-        </div>
+        <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
       </div>
     </div>
   );

@@ -252,12 +252,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                 </details>
               </div>
               <div className="space-y-3">
-                <div className="rounded-md bg-[#1b1b1b] p-4 ring-1 ring-white/[0.06]">
-                  <div className="text-[12px] font-[530] leading-4 text-faint">Preview</div>
-                  <div className="mt-3">
-                    <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl }} channel={channel} />
-                  </div>
-                </div>
+                <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl }} channel={channel} />
                 <p className="text-[12px] leading-[18px] text-faint">
                   Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>
