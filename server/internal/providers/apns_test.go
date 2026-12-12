@@ -11,6 +11,7 @@
 // an empty base URL selects the sandbox endpoint when use_sandbox is set and the production endpoint otherwise
 // a network connection failure maps to connection-error retryable and a client timeout maps to request-timeout retryable
 // a cancelled context is the only path that returns a non-nil error instead of a mapped result
+// an auth key secret with literal backslash-n sequences is unescaped before parsing and the send succeeds
 // an unparseable auth key maps to invalid-provider-config terminal before any HTTP request
 // unparseable provider config maps to invalid-provider-config terminal before any HTTP request
 // the config schema requires ten character alphanumeric team and key ids and a bundle id, and rejects secret fields and a non-boolean use_sandbox
@@ -631,6 +632,21 @@ func TestAPNsProvider(t *testing.T) {
 		_, err := apnsProviderFor(server.URL).Send(ctx, apnsMessage(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(authKey))
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled context: got error %v, want context.Canceled", err)
+		}
+	})
+
+	t.Run("an auth key secret with literal backslash-n sequences is unescaped before parsing and the send succeeds", func(t *testing.T) {
+		upstream := &apnsRecordingUpstream{statusCode: http.StatusOK, apnsID: "apns-id-escaped"}
+		server := httptest.NewServer(upstream)
+		defer server.Close()
+		escapedKey := strings.ReplaceAll(authKey, "\n", "\\n")
+		got, err := apnsProviderFor(server.URL).Send(context.Background(), apnsMessage(), json.RawMessage(apnsConfigJSON(false)), apnsSecrets(escapedKey))
+		if err != nil {
+			t.Fatalf("send with escaped auth key: %v", err)
+		}
+		assertSentResult(t, got, "apns-id-escaped")
+		if requests := upstream.recorded(); len(requests) != 1 {
+			t.Fatalf("upstream requests: got %d, want 1", len(requests))
 		}
 	})
 
