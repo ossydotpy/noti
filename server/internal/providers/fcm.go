@@ -153,9 +153,14 @@ type fcmSuccessResponse struct {
 }
 
 type fcmErrorInfoPayload struct {
-	ErrorCode string            `json:"errorCode"`
-	Reason    string            `json:"reason"`
-	Metadata  map[string]string `json:"metadata"`
+	ErrorCode       string                     `json:"errorCode"`
+	Reason          string                     `json:"reason"`
+	Metadata        map[string]string          `json:"metadata"`
+	FieldViolations []fcmFieldViolationPayload `json:"fieldViolations"`
+}
+
+type fcmFieldViolationPayload struct {
+	Field string `json:"field"`
 }
 
 type fcmGoogleErrorPayload struct {
@@ -221,7 +226,7 @@ func (p *FCMProvider) TestConnection(ctx context.Context, cfg json.RawMessage, s
 		return true, "Credentials are valid."
 	}
 	candidate, _ := fcmErrorCandidateAndMessage(body)
-	if candidate == "UNREGISTERED" {
+	if candidate == "UNREGISTERED" || (candidate == "INVALID_ARGUMENT" && fcmOnlyTokenViolated(body)) {
 		return true, "Credentials are valid (successfully authenticated with Firebase)."
 	}
 	mapped := mapFCMError(statusCode, body)
@@ -480,6 +485,23 @@ func mapFCMError(statusCode int, body []byte) Result {
 		message = code
 	}
 	return failedResult(code, message, false, false)
+}
+
+func fcmOnlyTokenViolated(body []byte) bool {
+	var envelope fcmErrorEnvelopePayload
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return false
+	}
+	violations := 0
+	for _, detail := range envelope.Error.Details {
+		for _, violation := range detail.FieldViolations {
+			if violation.Field != "message.token" {
+				return false
+			}
+			violations++
+		}
+	}
+	return violations > 0
 }
 
 func fcmErrorCandidateAndMessage(body []byte) (string, string) {

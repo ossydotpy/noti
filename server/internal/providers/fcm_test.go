@@ -11,6 +11,8 @@
 // cancelled context returns the context error instead of a mapped result
 // test connection succeeds on a dry run marked validate_only with a dummy token and no data
 // test connection succeeds when the dry run error is UNREGISTERED
+// test connection succeeds when the dry run error is INVALID_ARGUMENT on the token field only
+// test connection fails when the dry run error is INVALID_ARGUMENT on a field other than the token
 // test connection reports Firebase authentication failure on PERMISSION_DENIED
 // test connection validation failure wording includes the token fetch failure code
 
@@ -550,6 +552,22 @@ func TestFCMProvider(t *testing.T) {
 		valid, message := fixture.provider.TestConnection(context.Background(), fixture.cfg, fixture.secrets)
 		if !valid || message != "Credentials are valid (successfully authenticated with Firebase)." {
 			t.Fatalf("test connection: got (%v, %q), want (true, Credentials are valid (successfully authenticated with Firebase).)", valid, message)
+		}
+	})
+
+	t.Run("test connection succeeds when the dry run error is INVALID_ARGUMENT on the token field only", func(t *testing.T) {
+		fixture := newFCMFixture(t, pkcs8PEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusBadRequest, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"The registration token is not a valid FCM registration token","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"},{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"message.token","description":"The registration token is not a valid FCM registration token"}]}]}}`)
+		valid, message := fixture.provider.TestConnection(context.Background(), fixture.cfg, fixture.secrets)
+		if !valid || message != "Credentials are valid (successfully authenticated with Firebase)." {
+			t.Fatalf("test connection: got (%v, %q), want (true, Credentials are valid (successfully authenticated with Firebase).)", valid, message)
+		}
+	})
+
+	t.Run("test connection fails when the dry run error is INVALID_ARGUMENT on a field other than the token", func(t *testing.T) {
+		fixture := newFCMFixture(t, pkcs8PEM, http.StatusOK, fcmTokenResponseBody(3600), http.StatusBadRequest, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid value at message.notification","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"},{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"message.notification","description":"Invalid value"}]}]}}`)
+		valid, message := fixture.provider.TestConnection(context.Background(), fixture.cfg, fixture.secrets)
+		if valid {
+			t.Fatalf("test connection: got (%v, %q), want false", valid, message)
 		}
 	})
 
