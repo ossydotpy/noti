@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { previewChannelOptions, previewChannelsFor, type PreviewChannel, type TemplateChannel } from "../templateChannel";
 
 export interface PreviewMessage {
@@ -6,6 +6,23 @@ export interface PreviewMessage {
   title: string;
   body: string;
   imageUrl: string;
+}
+
+function useMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+  return mounted;
+}
+
+function ScreenFade({ children }: { children: ReactNode }) {
+  const mounted = useMounted();
+  return (
+    <div className={`flex min-h-0 flex-1 flex-col transition-opacity duration-150 ease-[var(--ease-out)] motion-reduce:transition-none ${mounted ? "opacity-100" : "opacity-0"}`}>
+      {children}
+    </div>
+  );
 }
 
 function initialsOf(name: string): string {
@@ -26,7 +43,7 @@ function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange:
           type="button"
           aria-pressed={active === option.value}
           onClick={() => onChange(option.value)}
-          className={`h-7 rounded-[5px] px-3 text-[12px] font-[530] transition-colors duration-[85ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
+          className={`h-7 rounded-[5px] px-3 text-[12px] font-[530] transition-[transform,translate,scale,background-color,color] duration-[85ms] ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
             active === option.value ? "bg-white/[0.1] text-foreground" : "text-faint hover:text-foreground"
           }`}
         >
@@ -162,40 +179,14 @@ function SmsScreen({ message }: { message: PreviewMessage }) {
   );
 }
 
-export interface PreviewRailState {
-  message: PreviewMessage;
-  channel: TemplateChannel;
-}
-
-interface PreviewRailContextValue {
-  preview: PreviewRailState | null;
-  setPreview: (preview: PreviewRailState | null) => void;
-}
-
-const PreviewRailContext = createContext<PreviewRailContextValue | null>(null);
-
-const publishNothing = () => {};
-
-export function PreviewRailProvider({ children }: { children: ReactNode }) {
-  const [preview, setPreview] = useState<PreviewRailState | null>(null);
-  return <PreviewRailContext.Provider value={{ preview, setPreview }}>{children}</PreviewRailContext.Provider>;
-}
-
-export function usePreviewRail(): (preview: PreviewRailState | null) => void {
-  return useContext(PreviewRailContext)?.setPreview ?? publishNothing;
-}
-
-export function usePreviewRailState(): PreviewRailState | null {
-  return useContext(PreviewRailContext)?.preview ?? null;
-}
-
 export function MessagePreview({ message, channel }: { message: PreviewMessage; channel: TemplateChannel }) {
   const available = previewChannelsFor(channel);
   const [selected, setSelected] = useState<PreviewChannel>("push");
   const active = available.includes(selected) ? selected : available[0];
+  const mounted = useMounted();
 
   return (
-    <div className="mx-auto w-full max-w-[320px] select-none">
+    <div className={`mx-auto w-full max-w-[320px] select-none transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${mounted ? "opacity-100 scale-100" : "opacity-0 scale-[0.97]"}`}>
       {available.length > 1 ? (
         <div className="mb-3 flex justify-center">
           <ChannelSwitch active={active} onChange={setSelected} />
@@ -212,7 +203,7 @@ export function MessagePreview({ message, channel }: { message: PreviewMessage; 
               <div className="h-2.5 w-2.5 rounded-full bg-zinc-900 ring-1 ring-zinc-800" />
             </div>
             <StatusBar light={active === "push"} />
-            {active === "push" ? <PushScreen message={message} /> : <SmsScreen message={message} />}
+            <ScreenFade key={active}>{active === "push" ? <PushScreen message={message} /> : <SmsScreen message={message} />}</ScreenFade>
             <div aria-hidden className={`pointer-events-none absolute bottom-2 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full ${active === "push" ? "bg-white/80" : "bg-zinc-900/80"}`} />
           </div>
         </div>
