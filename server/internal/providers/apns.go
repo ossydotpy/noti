@@ -239,7 +239,8 @@ func (p *APNsProvider) providerToken(config apnsConfig, authKey string) (string,
 }
 
 func parseAPNsAuthKey(authKey string) (*ecdsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(authKey))
+	normalized := strings.ReplaceAll(authKey, "\\n", "\n")
+	block, _ := pem.Decode([]byte(normalized))
 	if block == nil {
 		return nil, errors.New("auth key is not PEM")
 	}
