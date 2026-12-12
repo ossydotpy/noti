@@ -1,4 +1,5 @@
-import { MessagePreview } from "../../components/MessagePreview";
+import { useEffect } from "react";
+import { usePreviewRail } from "../../components/MessagePreview";
 import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, Select, TextArea, TextInput, errorMessage } from "../../components/ui";
 import { templateVariableLabel } from "../../templateVariables";
 import { allChannels, channelLabels } from "./types";
@@ -59,6 +60,12 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
     selectTemplate,
     startReview,
   } = workflow;
+
+  const publishPreview = usePreviewRail();
+  useEffect(() => {
+    publishPreview({ message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }, channel: templateChannel });
+  }, [publishPreview, projectName, previewTitle, previewBody, sourceImage, templateChannel]);
+  useEffect(() => () => publishPreview(null), [publishPreview]);
 
   return (
     <div className="space-y-4">
@@ -263,9 +270,6 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           {audienceReady && !messageValid ? <MutedText className="text-xs">Write a message or choose a saved one.</MutedText> : null}
         </div>
       </Card>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
-      </div>
     </div>
   );
 }

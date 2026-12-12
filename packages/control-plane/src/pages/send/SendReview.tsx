@@ -1,4 +1,5 @@
-import { MessagePreview } from "../../components/MessagePreview";
+import { useEffect } from "react";
+import { usePreviewRail } from "../../components/MessagePreview";
 import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, errorMessage } from "../../components/ui";
 import { channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
@@ -24,6 +25,12 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
     templateChannel,
   } = workflow;
 
+  const publishPreview = usePreviewRail();
+  useEffect(() => {
+    publishPreview({ message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }, channel: templateChannel });
+  }, [publishPreview, projectName, previewTitle, previewBody, sourceImage, templateChannel]);
+  useEffect(() => () => publishPreview(null), [publishPreview]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -35,7 +42,7 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
       </div>
       <ErrorBanner message={error} />
       {reviewPreview.error ? <ErrorBanner message={errorMessage(reviewPreview.error)} /> : null}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div>
         <Card className="space-y-4 p-4">
           <div>
             <div className="text-[13px] font-[530] leading-5 text-foreground">Audience</div>
@@ -76,7 +83,6 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
             <MutedText className="text-xs">Messages go out immediately.</MutedText>
           </div>
         </Card>
-        <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl: sourceImage }} channel={templateChannel} />
       </div>
     </div>
   );

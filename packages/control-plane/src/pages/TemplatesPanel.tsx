@@ -1,8 +1,8 @@
 import { CaretDown } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
-import { MessagePreview } from "../components/MessagePreview";
+import { usePreviewRail } from "../components/MessagePreview";
 import { Badge, Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
 import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
@@ -160,6 +160,12 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
 
   const showForm = canConfigure && (isNew || editingName !== null);
 
+  const publishPreview = usePreviewRail();
+  useEffect(() => {
+    publishPreview(showForm ? { message: { appName: projectName, title: previewTitle, body: previewBody, imageUrl }, channel } : null);
+  }, [publishPreview, showForm, projectName, previewTitle, previewBody, imageUrl, channel]);
+  useEffect(() => () => publishPreview(null), [publishPreview]);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -181,7 +187,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
             <MutedText className="text-xs">The preview updates as you type.</MutedText>
           </div>
           <form onSubmit={handleSubmit}>
-            <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="mt-5">
               <div className="space-y-5">
                 <FormSection title="The message">
                   <Field label="Headline (optional)" hint="The bold line above a push notification. Text messages leave it out.">
@@ -250,9 +256,6 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     </Field>
                   </div>
                 </details>
-              </div>
-              <div className="space-y-3">
-                <MessagePreview message={{ appName: projectName, title: previewTitle, body: previewBody, imageUrl }} channel={channel} />
                 <p className="text-[12px] leading-[18px] text-faint">
                   Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>

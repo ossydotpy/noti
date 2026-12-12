@@ -5,6 +5,7 @@ import { Link, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import { getInstanceHealth, getProject } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { accessLabel } from "./capabilities";
+import { MessagePreview, PreviewRailProvider, usePreviewRailState } from "./components/MessagePreview";
 import { Button, DetailLink, MutedText, SectionHeader, StatRow } from "./components/ui";
 import { InstanceHealthPage } from "./pages/InstanceHealth";
 import { LoginPage } from "./pages/Login";
@@ -169,8 +170,13 @@ function Rail() {
   const { session } = useAuth();
   const health = useHealth();
   const status = health.data?.status;
+  const preview = usePreviewRailState();
   return (
-    <aside className="hidden flex-col gap-10 xl:flex">
+    <aside className="hidden flex-col gap-10 xl:sticky xl:top-16 xl:flex xl:self-start">
+      {preview ? (
+        <MessagePreview message={preview.message} channel={preview.channel} />
+      ) : (
+      <>
       <section>
         <SectionHeader title="Instance" caption="This noti instance" action={<DetailLink to="/instance">Details</DetailLink>} />
         <dl className="mt-4">
@@ -204,6 +210,8 @@ function Rail() {
         </dl>
         <MutedText className="mt-3 text-xs text-faint">Signing in again extends the session by two hours.</MutedText>
       </section>
+      </>
+      )}
     </aside>
   );
 }
@@ -216,16 +224,18 @@ function Layout() {
         <SectionNav />
         <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgba(255,255,255,0.16)_transparent] [scrollbar-width:thin]">
           <div className="mx-auto w-[min(calc(100%_-_4rem),1432px)] pb-16 pt-16 max-md:w-[calc(100%_-_2rem)] max-md:pt-8">
-            <div className="grid gap-16 xl:grid-cols-[minmax(0,1fr)_352px]">
-              <div className="min-w-0">
-                <Routes>
-                  <Route path="/" element={<ProjectsPage />} />
-                  <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-                  <Route path="/instance" element={<InstanceHealthPage />} />
-                </Routes>
+            <PreviewRailProvider>
+              <div className="grid gap-16 xl:grid-cols-[minmax(0,1fr)_352px]">
+                <div className="min-w-0">
+                  <Routes>
+                    <Route path="/" element={<ProjectsPage />} />
+                    <Route path="/projects/:slug" element={<ProjectDetailPage />} />
+                    <Route path="/instance" element={<InstanceHealthPage />} />
+                  </Routes>
+                </div>
+                <Rail />
               </div>
-              <Rail />
-            </div>
+            </PreviewRailProvider>
           </div>
         </main>
       </div>

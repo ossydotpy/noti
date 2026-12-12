@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { previewChannelOptions, previewChannelsFor, type PreviewChannel, type TemplateChannel } from "../templateChannel";
 
 export interface PreviewMessage {
@@ -160,6 +160,33 @@ function SmsScreen({ message }: { message: PreviewMessage }) {
       </div>
     </div>
   );
+}
+
+export interface PreviewRailState {
+  message: PreviewMessage;
+  channel: TemplateChannel;
+}
+
+interface PreviewRailContextValue {
+  preview: PreviewRailState | null;
+  setPreview: (preview: PreviewRailState | null) => void;
+}
+
+const PreviewRailContext = createContext<PreviewRailContextValue | null>(null);
+
+const publishNothing = () => {};
+
+export function PreviewRailProvider({ children }: { children: ReactNode }) {
+  const [preview, setPreview] = useState<PreviewRailState | null>(null);
+  return <PreviewRailContext.Provider value={{ preview, setPreview }}>{children}</PreviewRailContext.Provider>;
+}
+
+export function usePreviewRail(): (preview: PreviewRailState | null) => void {
+  return useContext(PreviewRailContext)?.setPreview ?? publishNothing;
+}
+
+export function usePreviewRailState(): PreviewRailState | null {
+  return useContext(PreviewRailContext)?.preview ?? null;
 }
 
 export function MessagePreview({ message, channel }: { message: PreviewMessage; channel: TemplateChannel }) {
