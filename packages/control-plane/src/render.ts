@@ -60,6 +60,19 @@ export function stringifyJson(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
+export function channelLabel(channel: string): string {
+  if (channel === "push") {
+    return "Push notifications";
+  }
+  if (channel === "sms") {
+    return "Text messages (SMS)";
+  }
+  if (channel === "in_app") {
+    return "In-app messages";
+  }
+  return humanizeName(channel);
+}
+
 export function humanizeName(name: string): string {
   const spaced = name.replaceAll("_", " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);

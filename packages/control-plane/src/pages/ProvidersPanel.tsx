@@ -13,20 +13,7 @@ import {
 } from "../api/client";
 import { ProviderForm } from "../components/ProviderForm";
 import { Badge, Button, Card, ConfirmDialog, ErrorBanner, errorMessage, Field, formatDateTime, MutedText, PanelTitle, TextArea, TextInput } from "../components/ui";
-import { humanizeName, parseJsonObject } from "../render";
-
-function channelLabel(channel: string): string {
-  if (channel === "push") {
-    return "Push notifications";
-  }
-  if (channel === "sms") {
-    return "Text messages (SMS)";
-  }
-  if (channel === "in_app") {
-    return "In-app messages";
-  }
-  return humanizeName(channel);
-}
+import { channelLabel, humanizeName, parseJsonObject } from "../render";
 
 export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
@@ -104,13 +91,14 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           <PanelTitle>Delivery services</PanelTitle>
           <MutedText className="mt-1">Delivery services send your push notifications and text messages for you. These are the ones configured for this project.</MutedText>
         </div>
-        {canConfigure ? (
+        {canConfigure && !showForm ? (
           <Button
             variant="primary"
-            disabled={showForm || catalog.data === undefined}
+            disabled={catalog.data === undefined}
             onClick={() => {
               setAdding(true);
               setEditing(null);
+              setTestTarget(null);
               setError(null);
             }}
           >
@@ -120,7 +108,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
       </div>
       <ErrorBanner message={error} />
       {showForm ? (
-        <Card className="p-4">
+        <Card className="animate-in fade-in slide-in-from-bottom-1 p-5 duration-200 ease-out motion-reduce:animate-none">
           <PanelTitle>{editing ? `Edit ${editing.name}` : "New delivery service"}</PanelTitle>
           {catalog.error ? <ErrorBanner message={errorMessage(catalog.error)} /> : null}
           {catalog.data === undefined ? (
@@ -140,7 +128,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           )}
         </Card>
       ) : null}
-      {canConfigure && testTarget ? (
+      {canConfigure && !showForm && testTarget ? (
         <Card className="p-4">
           <PanelTitle>Send a test message</PanelTitle>
           <MutedText className="mt-1">
@@ -183,8 +171,10 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           ) : null}
         </Card>
       ) : null}
-      {providers.isLoading ? <MutedText>Loading your delivery services...</MutedText> : null}
-      {providers.error ? <ErrorBanner message={errorMessage(providers.error)} /> : null}
+      {!showForm ? (
+        <>
+          {providers.isLoading ? <MutedText>Loading your delivery services...</MutedText> : null}
+          {providers.error ? <ErrorBanner message={errorMessage(providers.error)} /> : null}
       <div className="space-y-6">
         {providersByChannel.map(({ channel, providers: channelProviders }) => (
           <section key={channel} className="space-y-3">
@@ -230,6 +220,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
                     onClick={() => {
                       setEditing(provider);
                       setAdding(false);
+                      setTestTarget(null);
                       setError(null);
                     }}
                   >
@@ -249,6 +240,8 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           <MutedText>No delivery services are configured yet. Add one to start sending.</MutedText>
         ) : null}
       </div>
+        </>
+      ) : null}
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Remove this delivery service?"

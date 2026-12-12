@@ -1,10 +1,12 @@
 // providers group under their channel headings
 // empty channel groups do not render
+// provider form stays closed until Add is clicked
+// the open form replaces the providers list
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listProviders, type Provider } from "../api/client";
+import { listProviders, listProviderTypes, type Provider } from "../api/client";
 import { ProvidersPanel } from "./ProvidersPanel";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -48,6 +50,9 @@ function renderPanel() {
 
 describe("ProvidersPanel", () => {
   beforeEach(() => {
+    vi.mocked(listProviderTypes).mockResolvedValue([
+      { type: "apns", channel: "push", required_secrets: [], config_schema: { type: "object", properties: {} } },
+    ] as never);
     vi.mocked(listProviders).mockResolvedValue([
       provider("apns", "production", "push"),
       provider("expo", "staging", "push"),
@@ -69,5 +74,14 @@ describe("ProvidersPanel", () => {
     expect(screen.queryByText("In-app messages")).toBeNull();
     const headings = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
     expect(headings).toEqual(["Push notifications", "Text messages (SMS)"]);
+  });
+
+  it("keeps the provider form closed until Add is clicked, then replaces the list", async () => {
+    renderPanel();
+    expect(await screen.findByText(/production/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Apns/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add delivery service" }));
+    expect(await screen.findByLabelText(/Apns/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).toBeNull());
   });
 });
