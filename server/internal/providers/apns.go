@@ -110,16 +110,17 @@ type apnsErrorMapping struct {
 }
 
 var apnsErrorMappings = map[string]apnsErrorMapping{
-	"BadDeviceToken":       {code: "registration-token-not-registered", deactivateDevice: true},
-	"Unregistered":         {code: "registration-token-not-registered", deactivateDevice: true},
-	"ExpiredProviderToken": {code: "invalid-credentials"},
-	"InvalidProviderToken": {code: "invalid-credentials"},
-	"Forbidden":            {code: "invalid-credentials"},
-	"PayloadTooLarge":      {code: "payload-too-large"},
-	"TooManyRequests":      {code: "rate-limit-exceeded", retryable: true},
-	"InternalServerError":  {code: "provider-server-error", retryable: true},
-	"ServiceUnavailable":   {code: "provider-server-error", retryable: true},
-	"Shutdown":             {code: "provider-server-error", retryable: true},
+	"BadDeviceToken":           {code: "bad-device-token"},
+	"Unregistered":             {code: "registration-token-not-registered", deactivateDevice: true},
+	"ExpiredProviderToken":     {code: "invalid-credentials"},
+	"InvalidProviderToken":     {code: "invalid-credentials"},
+	"BadEnvironmentKeyInToken": {code: "invalid-credentials"},
+	"Forbidden":                {code: "invalid-credentials"},
+	"PayloadTooLarge":          {code: "payload-too-large"},
+	"TooManyRequests":          {code: "rate-limit-exceeded", retryable: true},
+	"InternalServerError":      {code: "provider-server-error", retryable: true},
+	"ServiceUnavailable":       {code: "provider-server-error", retryable: true},
+	"Shutdown":                 {code: "provider-server-error", retryable: true},
 }
 
 func apnsInvalidConfigResult() Result {

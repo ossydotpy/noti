@@ -7,6 +7,7 @@
 // the request posts to the device path with the bundle topic, alert push type and priority ten headers
 // a successful send reads the external id from the apns-id response header and stays sent with an empty external id when the header is absent
 // every documented APNs reason maps to its fixed code with exact retryable and deactivation flags and an error message equal to the code
+// a wrong-environment send that returns BadDeviceToken or BadEnvironmentKeyInToken is terminal and keeps the device active
 // an unknown reason at HTTP 500 maps to retryable provider-server-error while an unknown reason below 500 is terminal and lowercased, with unparseable bodies falling back to the HTTP status code
 // an empty base URL selects the sandbox endpoint when use_sandbox is set and the production endpoint otherwise
 // a network connection failure maps to connection-error retryable and a client timeout maps to request-timeout retryable
@@ -519,10 +520,11 @@ func TestAPNsProvider(t *testing.T) {
 			retryable  bool
 			deactivate bool
 		}{
-			{"BadDeviceToken", http.StatusBadRequest, "registration-token-not-registered", false, true},
+			{"BadDeviceToken", http.StatusBadRequest, "bad-device-token", false, false},
 			{"Unregistered", http.StatusGone, "registration-token-not-registered", false, true},
 			{"ExpiredProviderToken", http.StatusUnauthorized, "invalid-credentials", false, false},
 			{"InvalidProviderToken", http.StatusUnauthorized, "invalid-credentials", false, false},
+			{"BadEnvironmentKeyInToken", http.StatusForbidden, "invalid-credentials", false, false},
 			{"Forbidden", http.StatusForbidden, "invalid-credentials", false, false},
 			{"PayloadTooLarge", http.StatusRequestEntityTooLarge, "payload-too-large", false, false},
 			{"TooManyRequests", http.StatusTooManyRequests, "rate-limit-exceeded", true, false},
@@ -542,6 +544,27 @@ func TestAPNsProvider(t *testing.T) {
 			if got.ErrorMessage != tc.wantCode {
 				t.Fatalf("%s: error message got %q, want mapped code %q", tc.reason, got.ErrorMessage, tc.wantCode)
 			}
+		}
+	})
+
+	t.Run("a wrong-environment send that returns BadDeviceToken or BadEnvironmentKeyInToken is terminal and keeps the device active", func(t *testing.T) {
+		cases := []struct {
+			reason   string
+			status   int
+			wantCode string
+		}{
+			{"BadDeviceToken", http.StatusBadRequest, "bad-device-token"},
+			{"BadEnvironmentKeyInToken", http.StatusForbidden, "invalid-credentials"},
+		}
+		for _, tc := range cases {
+			upstream := &apnsRecordingUpstream{statusCode: tc.status, responseBody: `{"reason":"` + tc.reason + `"}`}
+			server := httptest.NewServer(upstream)
+			got, err := apnsProviderFor(server.URL).Send(context.Background(), apnsMessage(), json.RawMessage(apnsConfigJSON(true)), apnsSecrets(authKey))
+			server.Close()
+			if err != nil {
+				t.Fatalf("%s: send: %v", tc.reason, err)
+			}
+			assertFailedResult(t, got, tc.wantCode, false, false)
 		}
 	})
 
