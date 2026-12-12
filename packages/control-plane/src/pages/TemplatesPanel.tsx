@@ -15,7 +15,7 @@ function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: 
         <label
           key={choice.value}
           className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors duration-[85ms] ease-out ${
-            value === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.07] bg-[#1b1b1b] hover:border-white/15"
+            value === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.16] bg-[#1b1b1b] hover:border-white/15"
           }`}
         >
           <input
@@ -27,8 +27,8 @@ function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: 
             className="mt-0.5 size-3.5 shrink-0 accent-white"
           />
           <span className="min-w-0">
-            <span className="block text-[13px] font-[530] leading-4 text-foreground">{choice.label}</span>
-            <span className="mt-0.5 block text-[12px] leading-4 text-faint">{choice.caption}</span>
+            <span className="block text-[14px] font-[600] leading-5 text-foreground">{choice.label}</span>
+            <span className="mt-0.5 block text-[13px] leading-5 text-faint">{choice.caption}</span>
           </span>
         </label>
       ))}
@@ -38,8 +38,8 @@ function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: 
 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3 border-t border-white/[0.06] pt-5 first:border-t-0 first:pt-0">
-      <h3 className="text-[13px] font-[530] leading-5 text-foreground-secondary">{title}</h3>
+    <section className="space-y-3 border-t border-white/[0.14] pt-5 first:border-t-0 first:pt-0">
+      <h3 className="text-[14px] font-[600] leading-5 text-foreground-secondary">{title}</h3>
       {children}
     </section>
   );
@@ -184,7 +184,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
         <Card className="p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <PanelTitle>{isNew ? "Create a message" : `Edit ${editingName}`}</PanelTitle>
-            <MutedText className="text-xs">The preview updates as you type.</MutedText>
+            <MutedText className="text-[13px]">The preview updates as you type.</MutedText>
           </div>
           <form onSubmit={handleSubmit}>
             <div className="mt-5">
@@ -197,18 +197,18 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     label="Message"
                     hint={
                       <>
-                        Add a blank like <span className="font-mono text-[11px] text-foreground-secondary">{"{{first_name}}"}</span> to insert a value.
+                        Add a blank like <span className="font-mono text-[13px] text-foreground-secondary">{"{{first_name}}"}</span> to insert a value.
                         Subscriber details such as{" "}
-                        <span className="font-mono text-[11px] text-foreground-secondary">{"{{subscriber.first_name}}"}</span> fill in automatically.
+                        <span className="font-mono text-[13px] text-foreground-secondary">{"{{subscriber.first_name}}"}</span> fill in automatically.
                       </>
                     }
                   >
                     <TextArea rows={5} value={body} onChange={(event) => setBody(event.target.value)} required placeholder="Hi {{subscriber.first_name}}, your order is on its way." />
                   </Field>
                   {variablePaths.length > 0 ? (
-                    <div className="rounded-md border border-white/[0.07] bg-[#1b1b1b] p-3">
-                      <p className="text-[12px] font-[530] leading-4 text-foreground-secondary">Default values</p>
-                      <p className="mt-1 text-[12px] leading-[18px] text-faint">
+                    <div className="rounded-md border border-white/[0.16] bg-[#1b1b1b] p-3">
+                      <p className="text-[13px] font-[600] leading-5 text-foreground-secondary">Default values</p>
+                      <p className="mt-1 text-[13px] leading-5 text-faint">
                         Fill each blank to set what goes out when your app doesn't supply a value. Headline and message values also shape the preview.
                       </p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -245,8 +245,8 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     <TextInput value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What this message is for" />
                   </Field>
                 </FormSection>
-                <details className="group rounded-md border border-white/[0.07] p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-[530] leading-5 text-foreground-secondary [&::-webkit-details-marker]:hidden">
+                <details className="group rounded-md border border-white/[0.16] p-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-[14px] font-[600] leading-5 text-foreground-secondary [&::-webkit-details-marker]:hidden">
                     Advanced options
                     <CaretDown size={14} className="text-faint transition-transform duration-[85ms] group-open:rotate-180" />
                   </summary>
@@ -256,19 +256,19 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     </Field>
                   </div>
                 </details>
-                <p className="text-[12px] leading-[18px] text-faint">
+                <p className="text-[13px] leading-5 text-faint">
                   Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>
               </div>
             </div>
-            <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
+            <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-white/[0.14] pt-4">
               <Button type="submit" variant="primary" disabled={save.isPending}>
                 {save.isPending ? "Saving..." : isNew ? "Create message" : "Save changes"}
               </Button>
               <Button type="button" onClick={closeForm}>
                 Cancel
               </Button>
-              <p className="w-full text-[12px] leading-[18px] text-faint sm:ml-auto sm:w-auto sm:max-w-[420px] sm:text-right">
+              <p className="w-full text-[13px] leading-5 text-faint sm:ml-auto sm:w-auto sm:max-w-[420px] sm:text-right">
                 Changing the message, where it's sent, or default values creates a new version. A team note change alone does not.
               </p>
             </div>
@@ -283,12 +283,12 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-[530] leading-5 text-foreground">{template.name}</span>
+                  <span className="text-[14px] font-[600] leading-5 text-foreground">{template.name}</span>
                   <Badge tone="neutral">Version {template.version}</Badge>
                   <Badge tone="neutral">{channelLabel(channelFrom(template.channel))}</Badge>
                 </div>
-                {template.description ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{template.description}</p> : null}
-                <p className="mt-2 text-[13px] leading-5 text-foreground-secondary">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
+                {template.description ? <p className="mt-1 text-[14px] leading-5 text-muted-foreground">{template.description}</p> : null}
+                <p className="mt-2 text-[14px] leading-5 text-foreground-secondary">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
               </div>
               {canConfigure ? <Button onClick={() => startEdit(template)}>Edit</Button> : null}
             </div>

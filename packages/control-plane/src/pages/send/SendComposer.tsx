@@ -77,7 +77,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
       {probe.error ? <ErrorBanner message={errorMessage(probe.error)} /> : null}
       <Card className="space-y-6 p-5">
         <section className="space-y-3">
-          <h3 className="text-[13px] font-[530] leading-5 text-foreground-secondary">Audience</h3>
+          <h3 className="text-[14px] font-[600] leading-5 text-foreground-secondary">Audience</h3>
           <div role="radiogroup" aria-label="Audience" className="grid gap-2 sm:grid-cols-3">
             {[
               { value: "subscriber" as const, label: "One person", caption: "Send to one subscriber by their external ID" },
@@ -87,7 +87,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
               <label
                 key={choice.value}
                 className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors duration-[85ms] ease-out ${
-                  audience === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.07] bg-[#1b1b1b] hover:border-white/15"
+                  audience === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.16] bg-[#1b1b1b] hover:border-white/15"
                 }`}
               >
                 <input
@@ -103,8 +103,8 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                   className="mt-0.5 size-3.5 shrink-0 accent-white"
                 />
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-[530] leading-4 text-foreground">{choice.label}</span>
-                  <span className="mt-0.5 block text-[12px] leading-4 text-faint">{choice.caption}</span>
+                  <span className="block text-[14px] font-[600] leading-5 text-foreground">{choice.label}</span>
+                  <span className="mt-0.5 block text-[13px] leading-5 text-faint">{choice.caption}</span>
                 </span>
               </label>
             ))}
@@ -127,7 +127,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
             </Field>
           ) : null}
           {audience === "subscriber" && probe.data?.subscriber ? (
-            <p className="text-[12px] leading-[18px] text-faint">
+            <p className="text-[13px] leading-5 text-faint">
               {probe.data.subscriber.exists
                 ? `Can receive: ${probe.data.subscriber.has_push_device ? "push " : ""}${probe.data.subscriber.has_phone ? "text " : ""}in-app`
                 : "This subscriber was not found in this project."}
@@ -135,8 +135,8 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           ) : null}
         </section>
 
-        <section className="space-y-3 border-t border-white/[0.06] pt-5">
-          <h3 className="text-[13px] font-[530] leading-5 text-foreground-secondary">Channels</h3>
+        <section className="space-y-3 border-t border-white/[0.14] pt-5">
+          <h3 className="text-[14px] font-[600] leading-5 text-foreground-secondary">Channels</h3>
           <div className="grid gap-2 sm:grid-cols-3">
             {allChannels.map((channel) => {
               const reason = channelReason(channel);
@@ -145,8 +145,8 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                 <label
                   key={channel}
                   className={`flex items-start gap-2.5 rounded-md border p-3 transition-colors duration-[85ms] ease-out ${
-                    selectedChannels.includes(channel) ? "border-white/25 bg-white/[0.06]" : "border-white/[0.07] bg-[#1b1b1b]"
-                  } ${disabled ? "opacity-50" : "cursor-pointer hover:border-white/15"}`}
+                    selectedChannels.includes(channel) ? "border-white/25 bg-white/[0.06]" : "border-white/[0.16] bg-[#1b1b1b]"
+                  } ${disabled ? "opacity-75" : "cursor-pointer hover:border-white/15"}`}
                 >
                   <input
                     type="checkbox"
@@ -159,8 +159,8 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                     className="mt-0.5 size-3.5 shrink-0 accent-white"
                   />
                   <span className="min-w-0">
-                    <span className="block text-[13px] font-[530] leading-4 text-foreground">{channelLabels[channel]}</span>
-                    <span className="mt-0.5 block text-[12px] leading-4 text-faint">
+                    <span className="block text-[14px] font-[600] leading-5 text-foreground">{channelLabels[channel]}</span>
+                    <span className="mt-0.5 block text-[13px] leading-5 text-faint">
                       {reason ?? `${probe.data?.channels?.find((entry) => entry.channel === channel)?.recipient_count ?? 0} reachable`}
                     </span>
                   </span>
@@ -169,7 +169,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
             })}
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-[13px] leading-5 text-foreground-secondary">
+            <label className="flex items-center gap-2 text-[14px] leading-5 text-foreground-secondary">
               <input
                 type="checkbox"
                 checked={fallbackToSMS}
@@ -188,14 +188,14 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           </div>
         </section>
 
-        <section className="space-y-3 border-t border-white/[0.06] pt-5">
-          <h3 className="text-[13px] font-[530] leading-5 text-foreground-secondary">Message</h3>
+        <section className="space-y-3 border-t border-white/[0.14] pt-5">
+          <h3 className="text-[14px] font-[600] leading-5 text-foreground-secondary">Message</h3>
           <div role="radiogroup" aria-label="Message source" className="flex gap-2">
             {[
               { value: "write" as const, label: "Write one" },
               { value: "saved" as const, label: "Saved message" },
             ].map((choice) => (
-              <label key={choice.value} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-[13px] ${source === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.07] bg-[#1b1b1b]"}`}>
+              <label key={choice.value} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-[14px] ${source === choice.value ? "border-white/25 bg-white/[0.06]" : "border-white/[0.16] bg-[#1b1b1b]"}`}>
                 <input type="radio" name="message-source" value={choice.value} checked={source === choice.value} onChange={() => { setSource(choice.value); markDirty(); }} className="size-3.5 accent-white" />
                 {choice.label}
               </label>
@@ -222,7 +222,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                   ))}
                 </div>
               ) : null}
-              {selectedTemplate ? <p className="text-[12px] leading-[18px] text-faint">The preview uses sample subscriber details. Values you leave empty use the saved defaults.</p> : null}
+              {selectedTemplate ? <p className="text-[13px] leading-5 text-faint">The preview uses sample subscriber details. Values you leave empty use the saved defaults.</p> : null}
             </div>
           ) : (
             <div className="space-y-3">
@@ -237,8 +237,8 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
               </Field>
             </div>
           )}
-          <details className="rounded-md border border-white/[0.07] p-3">
-            <summary className="cursor-pointer text-[13px] font-[530] leading-5 text-foreground-secondary">Advanced options</summary>
+          <details className="rounded-md border border-white/[0.16] p-3">
+            <summary className="cursor-pointer text-[14px] font-[600] leading-5 text-foreground-secondary">Advanced options</summary>
             <div className="mt-3 space-y-3">
               {source === "write" ? (
                 <Field label="App data (optional)" hint="JSON your app receives with the message. People never see it.">
@@ -261,13 +261,13 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
           {dataPayloadError ? <ErrorBanner message={dataPayloadError} /> : null}
         </section>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.14] pt-4">
           <Button variant="primary" disabled={!canReview} onClick={startReview}>
             Review and send
           </Button>
-          {!audienceReady ? <MutedText className="text-xs">Choose an audience.</MutedText> : null}
-          {audienceReady && effectiveChannels.length === 0 ? <MutedText className="text-xs">Choose at least one channel.</MutedText> : null}
-          {audienceReady && !messageValid ? <MutedText className="text-xs">Write a message or choose a saved one.</MutedText> : null}
+          {!audienceReady ? <MutedText className="text-[13px]">Choose an audience.</MutedText> : null}
+          {audienceReady && effectiveChannels.length === 0 ? <MutedText className="text-[13px]">Choose at least one channel.</MutedText> : null}
+          {audienceReady && !messageValid ? <MutedText className="text-[13px]">Write a message or choose a saved one.</MutedText> : null}
         </div>
       </Card>
     </div>

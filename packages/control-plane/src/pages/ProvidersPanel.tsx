@@ -169,10 +169,10 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
             <Button onClick={() => setTestTarget(null)}>Close</Button>
           </div>
           {testResult ? (
-            <div className="mt-4 rounded-md bg-[#1b1b1b] px-3 py-2 text-[13px] leading-5 text-foreground-secondary ring-1 ring-white/[0.06]">
+            <div className="mt-4 rounded-md bg-[#1b1b1b] px-3 py-2 text-[14px] leading-5 text-foreground-secondary ring-1 ring-white/[0.16]">
               <span className="font-medium">{testResult.status === "sent" ? "Sent" : testResult.status === "failed" ? "Could not send" : testResult.status}</span>
-              {testResult.external_id ? <span className="ml-2 font-mono text-xs">Reference: {testResult.external_id}</span> : null}
-              {testResult.error_code ? <span className="ml-2 font-mono text-xs">Code: {testResult.error_code}</span> : null}
+              {testResult.external_id ? <span className="ml-2 font-mono text-[13px]">Reference: {testResult.external_id}</span> : null}
+              {testResult.error_code ? <span className="ml-2 font-mono text-[13px]">Code: {testResult.error_code}</span> : null}
               {testResult.error_message ? <div className="mt-1 text-danger">{testResult.error_message}</div> : null}
             </div>
           ) : null}
@@ -185,10 +185,10 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           <Card key={`${provider.type}/${provider.name}`} className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-[13px] font-[530] leading-5 text-foreground">
+                <div className="text-[14px] font-[600] leading-5 text-foreground">
                   {humanizeName(provider.type)} / {provider.name}
                 </div>
-                <div className="mt-1 text-xs text-muted-foreground">
+                <div className="mt-1 text-[13px] text-muted-foreground">
                   {channelLabel(provider.channel)} · order {provider.priority} · added {formatDateTime(provider.created_at)}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -199,7 +199,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
                   ))}
                   {provider.is_active ? <Badge tone="neutral">Turned on</Badge> : <Badge tone="amber">Turned off</Badge>}
                 </div>
-                <div className="mt-2 font-mono text-xs text-faint">
+                <div className="mt-2 font-mono text-[13px] text-faint">
                   {Object.entries(provider.secret_env_refs ?? {})
                     .map(([logical, envName]) => `${humanizeName(logical)} from ${envName}`)
                     .join(", ")}

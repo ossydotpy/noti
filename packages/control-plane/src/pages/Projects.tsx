@@ -105,16 +105,16 @@ export function ProjectsPage() {
             {creating ? "Fill in the form above to add your first project." : configureAllowed ? "No projects yet. Use New project to add your first one." : "No projects yet."}
           </MutedText>
         ) : (
-          <ul className="divide-y divide-white/[0.06]">
+          <ul className="divide-y divide-white/[0.14]">
             {(projects.data ?? []).map((project) => (
               <li key={project.id}>
                 <Link
                   to={`/projects/${encodeURIComponent(project.slug)}`}
-                  className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-[85ms] ease-out hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/20"
+                  className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-[85ms] ease-out hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/35"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-[530] leading-5 text-foreground">{project.name}</span>
-                    <span className="block truncate font-mono text-xs leading-4 text-faint">{project.slug}</span>
+                    <span className="block truncate text-[14px] font-[600] leading-5 text-foreground">{project.name}</span>
+                    <span className="block truncate font-mono text-[13px] leading-5 text-faint">{project.slug}</span>
                   </span>
                   <CaretRight
                     size={14}

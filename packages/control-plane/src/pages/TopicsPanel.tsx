@@ -105,15 +105,15 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
                   </Button>
                 </div>
               </form>
-              <p className="mt-2 font-mono text-xs text-faint">The short name ({topic.slug}) cannot be changed later.</p>
+              <p className="mt-2 font-mono text-[13px] text-faint">The short name ({topic.slug}) cannot be changed later.</p>
             </Card>
           ) : (
             <Card key={topic.slug} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="text-[13px] font-[530] leading-5 text-foreground">{topic.name}</div>
-                  <div className="mt-1 font-mono text-xs text-muted-foreground">{topic.slug}</div>
-                  {topic.description ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{topic.description}</p> : null}
+                  <div className="text-[14px] font-[600] leading-5 text-foreground">{topic.name}</div>
+                  <div className="mt-1 font-mono text-[13px] text-muted-foreground">{topic.slug}</div>
+                  {topic.description ? <p className="mt-1 text-[14px] leading-5 text-muted-foreground">{topic.description}</p> : null}
                 </div>
                 {canConfigure ? (
                   <Button

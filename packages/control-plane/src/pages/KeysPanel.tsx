@@ -43,13 +43,13 @@ export function KeysPanel({ slug, canConfigure }: { slug: string; canConfigure: 
   return (
     <div className="space-y-4">
       <PanelTitle>Sending keys</PanelTitle>
-      <p className="text-[13px] leading-5 text-muted-foreground">Your app uses a sending key to ask noti to send messages. Keep it private: anyone who has it can send messages as this project.</p>
+      <p className="text-[14px] leading-5 text-muted-foreground">Your app uses a sending key to ask noti to send messages. Keep it private: anyone who has it can send messages as this project.</p>
       <ErrorBanner message={error} />
       {createdKey ? (
         <div className="rounded-md border border-warning-border bg-warning-surface p-4">
-          <div className="text-[13px] font-[530] leading-5 text-warning">Save this key somewhere safe now — you will not see it again.</div>
+          <div className="text-[14px] font-[600] leading-5 text-warning">Save this key somewhere safe now — you will not see it again.</div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="break-all rounded-md bg-[#1b1b1b] px-2 py-1 font-mono text-xs text-foreground ring-1 ring-white/[0.08]">{createdKey}</code>
+            <code className="break-all rounded-md bg-[#1b1b1b] px-2 py-1 font-mono text-[13px] text-foreground ring-1 ring-white/[0.16]">{createdKey}</code>
             <Button
               type="button"
               onClick={() => {
@@ -88,8 +88,8 @@ export function KeysPanel({ slug, canConfigure }: { slug: string; canConfigure: 
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="font-medium text-foreground">{key.name}</div>
-                <div className="mt-1 font-mono text-xs text-muted-foreground">{key.key_prefix}</div>
-                <div className="mt-1 text-xs text-faint">
+                <div className="mt-1 font-mono text-[13px] text-muted-foreground">{key.key_prefix}</div>
+                <div className="mt-1 text-[13px] text-faint">
                   Made {formatDateTime(key.created_at)} · Stops {key.expires_at ? formatDateTime(key.expires_at) : "never"} · Last used {formatDateTime(key.last_used_at)}
                   {key.revoked_at ? ` · Turned off ${formatDateTime(key.revoked_at)}` : ""}
                 </div>

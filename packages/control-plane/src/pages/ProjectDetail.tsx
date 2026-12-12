@@ -92,7 +92,7 @@ export function ProjectDetailPage() {
         title={current.name}
         caption={
           <>
-            Short name <span className="font-mono text-xs text-foreground-secondary">{current.slug}</span>
+            Short name <span className="font-mono text-[13px] text-foreground-secondary">{current.slug}</span>
           </>
         }
         actions={
@@ -108,13 +108,13 @@ export function ProjectDetailPage() {
           ) : null
         }
       />
-      <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-white/[0.06]">
+      <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-white/[0.14]">
         {tabs.map((entry) => (
           <button
             key={entry.id}
             type="button"
             onClick={() => selectTab(entry.id)}
-            className={`relative -mb-px flex h-11 shrink-0 items-center whitespace-nowrap px-3 text-[13px] font-[530] transition-colors duration-[85ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20 ${
+            className={`relative -mb-px flex h-11 shrink-0 items-center whitespace-nowrap px-3 text-[14px] font-[600] transition-colors duration-[85ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35 ${
               tab === entry.id
                 ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-foreground"
                 : "text-faint hover:text-foreground"

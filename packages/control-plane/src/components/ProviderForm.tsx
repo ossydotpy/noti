@@ -91,7 +91,7 @@ export function ProviderForm({
             onChange={(event) => setIsActive(event.target.checked)}
             className="size-4 rounded border-white/20 bg-[#1b1b1b] accent-white"
           />
-          <span className="text-[13px] leading-5 text-foreground-secondary">Use this delivery service</span>
+          <span className="text-[14px] leading-5 text-foreground-secondary">Use this delivery service</span>
         </label>
       </div>
       {Object.keys(schema.properties).length > 0 ? (
@@ -105,7 +105,7 @@ export function ProviderForm({
                   onChange={(event) => setConfigValues({ ...configValues, [key]: event.target.checked })}
                   className="size-4 rounded border-white/20 bg-[#1b1b1b] accent-white"
                 />
-                <span className="text-[13px] leading-5 text-foreground-secondary">{humanizeName(key)}</span>
+                <span className="text-[14px] leading-5 text-foreground-secondary">{humanizeName(key)}</span>
               </label>
             ) : (
               <Field key={key} label={humanizeName(key)}>
@@ -134,7 +134,7 @@ export function ProviderForm({
               </Field>
             ))}
           </div>
-          <MutedText className="mt-2 text-xs text-faint">The server reads these values from its own environment. Only the variable names are saved.</MutedText>
+          <MutedText className="mt-2 text-[13px] text-faint">The server reads these values from its own environment. Only the variable names are saved.</MutedText>
         </div>
       ) : null}
       <div className="flex gap-2">

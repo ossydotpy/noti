@@ -37,7 +37,7 @@
   --color-surface: var(--card);
   --color-surface-muted: var(--secondary);
   --color-foreground-secondary: var(--muted-foreground);
-  --color-faint: #808080;
+  --color-faint: #a8a8a8;
   --color-deep: #080808;
   --color-border-strong: var(--input);
   --color-danger: var(--destructive);
@@ -62,9 +62,8 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 13px;
-    line-height: 20px;
-    letter-spacing: -0.004em;
+    font-size: 14px;
+    line-height: 22px;
   }
   * {
     border-color: var(--border);
@@ -88,13 +87,13 @@
   --secondary: #2e2e2e;
   --secondary-foreground: #fafafa;
   --muted: #2a2a2a;
-  --muted-foreground: #aeaeae;
+  --muted-foreground: #c6c6c6;
   --accent: #c8f56a;
   --accent-foreground: #161616;
   --destructive: #f2797a;
-  --border: rgb(255 255 255 / 8%);
-  --input: rgb(255 255 255 / 12%);
-  --ring: rgb(255 255 255 / 20%);
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 22%);
+  --ring: rgb(255 255 255 / 40%);
   --chart-1: #c8f56a;
   --chart-2: #8ec9f5;
   --chart-3: #f5c451;
@@ -107,8 +106,8 @@
   --sidebar-primary-foreground: #161616;
   --sidebar-accent: #2a2a2a;
   --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: rgb(255 255 255 / 8%);
-  --sidebar-ring: rgb(255 255 255 / 20%);
+  --sidebar-border: rgb(255 255 255 / 14%);
+  --sidebar-ring: rgb(255 255 255 / 40%);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --shadow-raised:
