@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +17,8 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 )
 
 //go:embed schemas/expo.json

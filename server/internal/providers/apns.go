@@ -14,7 +14,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"math"
 	"net"
@@ -26,6 +25,8 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 )
 
 //go:embed schemas/apns.json
