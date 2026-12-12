@@ -1,7 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { createTopic, listTopics, updateTopic, type Topic } from "../api/client";
-import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, SectionHeader, TextInput, errorMessage } from "../components/ui";
+import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, SectionHeader, TextArea, TextInput, errorMessage } from "../components/ui";
+
+function derivedSlug(name: string): string {
+  let slug = "";
+  let inSeparatorRun = false;
+  for (const char of name.toLowerCase()) {
+    if ((char >= "a" && char <= "z") || (char >= "0" && char <= "9")) {
+      slug += char;
+      inSeparatorRun = false;
+    } else if (!inSeparatorRun) {
+      slug += "-";
+      inSeparatorRun = true;
+    }
+  }
+  return slug.replace(/^-+|-+$/g, "");
+}
 
 export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure: boolean }) {
   const queryClient = useQueryClient();
@@ -62,6 +77,8 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
   }
 
   const showCreate = canConfigure && creating;
+  const derived = derivedSlug(name);
+  const effectiveSlug = topicSlug.trim() || derived;
 
   return (
     <div className="space-y-4">
@@ -86,18 +103,34 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
       <ErrorBanner message={error} />
       {showCreate ? (
         <Card className="animate-in fade-in slide-in-from-bottom-1 p-5 duration-200 ease-out motion-reduce:animate-none">
-          <PanelTitle>Add a topic</PanelTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PanelTitle>Add a topic</PanelTitle>
+            {effectiveSlug ? (
+              <span className="rounded-chip bg-field px-2 py-0.5 font-mono text-caption text-muted-foreground ring-1 ring-line">{effectiveSlug}</span>
+            ) : null}
+          </div>
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Name">
-                <TextInput value={name} onChange={(event) => setName(event.target.value)} required />
+                <TextInput value={name} onChange={(event) => setName(event.target.value)} required placeholder="Order updates" />
               </Field>
-              <Field label="Short name (optional)" hint="Leave empty and we will make one from the name.">
+              <Field
+                label="Short name (optional)"
+                hint={
+                  topicSlug.trim() || !derived ? (
+                    "Leave empty and we will make one from the name."
+                  ) : (
+                    <>
+                      Leave empty to use <span className="font-mono">{derived}</span>.
+                    </>
+                  )
+                }
+              >
                 <TextInput value={topicSlug} onChange={(event) => setTopicSlug(event.target.value)} className="font-mono" />
               </Field>
             </div>
             <Field label="Description">
-              <TextInput value={description} onChange={(event) => setDescription(event.target.value)} />
+              <TextArea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What is this topic about?" />
             </Field>
             <div className="flex flex-wrap gap-2 border-t border-line pt-4">
               <Button type="submit" variant="primary" disabled={create.isPending}>
@@ -129,7 +162,7 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
                         <TextInput value={editName} onChange={(event) => setEditName(event.target.value)} required />
                       </Field>
                       <Field label="Description">
-                        <TextInput value={editDescription} onChange={(event) => setEditDescription(event.target.value)} />
+                        <TextArea rows={3} value={editDescription} onChange={(event) => setEditDescription(event.target.value)} placeholder="What is this topic about?" />
                       </Field>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">

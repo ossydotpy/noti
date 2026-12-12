@@ -1,6 +1,7 @@
 // topic form stays closed until Add topic is clicked
 // the open create form replaces the topics list
 // topic rows show the name, a short name chip, and the description
+// the create form previews the derived short name from the name
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -52,6 +53,16 @@ describe("TopicsPanel", () => {
     expect(await screen.findByText("Order updates")).toBeTruthy();
     expect(screen.getByText("order_updates")).toBeTruthy();
     expect(screen.getByText("Shipping and delivery updates.")).toBeTruthy();
+  });
+
+  it("previews the derived short name from the name", async () => {
+    renderPanel();
+    expect(await screen.findByText("Order updates")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Order updates!" } });
+    expect(screen.getAllByText("order-updates").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Short name (optional)"), { target: { value: "shipping" } });
+    expect(screen.getByText("shipping")).toBeTruthy();
   });
 
   it("keeps the topic form closed until Add topic is clicked, then replaces the list", async () => {
