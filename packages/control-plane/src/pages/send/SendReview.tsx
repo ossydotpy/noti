@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { usePublishPreview } from "../../components/previewRail";
-import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, errorMessage } from "../../components/ui";
+import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, WarningBanner, errorMessage } from "../../components/ui";
 import { channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
 
@@ -45,15 +45,15 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
       <div>
         <Card className="space-y-4 p-4">
           <div>
-            <div className="text-body font-semibold leading-5 text-foreground">Audience</div>
-            <p className="mt-1 text-body leading-5 text-muted-foreground">
+            <div className="text-body font-semibold text-foreground">Audience</div>
+            <p className="mt-1 text-body text-muted-foreground">
               {audience === "subscriber" ? `One person: ${externalID.trim()}` : audience === "topic" ? `Topic: ${topicSlug}` : "Everyone in this project"}
             </p>
           </div>
           <div>
-            <div className="text-body font-semibold leading-5 text-foreground">Reach</div>
-            <p className="mt-1 text-body leading-5 text-muted-foreground">Creates {audienceCount} notification{audienceCount === 1 ? "" : "s"}.</p>
-            <ul className="mt-2 space-y-1 text-body leading-5 text-foreground-secondary">
+            <div className="text-body font-semibold text-foreground">Reach</div>
+            <p className="mt-1 text-body text-muted-foreground">Creates {audienceCount} notification{audienceCount === 1 ? "" : "s"}.</p>
+            <ul className="mt-2 space-y-1 text-body text-muted-foreground">
               {(reviewPreview.data?.channels ?? []).map((entry) => (
                 <li key={entry.channel}>
                   {channelLabels[entry.channel]}: {entry.recipient_count} recipient{entry.recipient_count === 1 ? "" : "s"}
@@ -62,14 +62,14 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
             </ul>
           </div>
           {smsReach > 0 ? (
-            <div className="rounded-md bg-warning-surface px-3 py-2 text-body leading-5 text-warning ring-1 ring-warning-border">
+            <WarningBanner>
               This sends {smsReach} text message{smsReach === 1 ? "" : "s"}. Text messages cost money.
-            </div>
+            </WarningBanner>
           ) : null}
           {fallbackSMSReach > 0 ? (
-            <div className="rounded-md bg-warning-surface px-3 py-2 text-body leading-5 text-warning ring-1 ring-warning-border">
+            <WarningBanner>
               If push fails, this can send up to {fallbackSMSReach} text message{fallbackSMSReach === 1 ? "" : "s"}. Text messages cost money.
-            </div>
+            </WarningBanner>
           ) : null}
           {audience === "all" ? (
             <Field label={`Type ${slug} to confirm`} hint="Everyone is the largest audience. Typing the project short name prevents a wrong click.">

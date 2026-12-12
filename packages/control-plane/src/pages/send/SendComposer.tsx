@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { usePublishPreview } from "../../components/previewRail";
-import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, Select, TextArea, TextInput, errorMessage } from "../../components/ui";
+import { Button, Card, ChoiceCard, ErrorBanner, Field, MutedText, PanelTitle, Select, TextArea, TextInput, errorMessage } from "../../components/ui";
 import { templateVariableLabel } from "../../templateVariables";
 import { allChannels, channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
@@ -77,36 +77,33 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
       {probe.error ? <ErrorBanner message={errorMessage(probe.error)} /> : null}
       <Card className="space-y-6 p-5">
         <section className="space-y-3">
-          <h3 className="text-body font-semibold leading-5 text-foreground-secondary">Audience</h3>
+          <h3 className="text-body font-semibold text-muted-foreground">Audience</h3>
           <div role="radiogroup" aria-label="Audience" className="grid gap-2 sm:grid-cols-3">
             {[
               { value: "subscriber" as const, label: "One person", caption: "Send to one subscriber by their external ID" },
               { value: "topic" as const, label: "A topic", caption: "Send to everyone who follows a topic" },
               { value: "all" as const, label: "Everyone", caption: "Send to every active subscriber" },
             ].map((choice) => (
-              <label
+              <ChoiceCard
                 key={choice.value}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors duration-fast ease-out ${
-                  audience === choice.value ? "border-line-strong bg-fill" : "border-line bg-field hover:border-line"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="send-audience"
-                  value={choice.value}
-                  checked={audience === choice.value}
-                  onChange={() => {
-                    setAudience(choice.value);
-                    setConfirmSlug("");
-                    markDirty();
-                  }}
-                  className="mt-0.5 size-3.5 shrink-0 accent-white"
-                />
-                <span className="min-w-0">
-                  <span className="block text-body font-semibold leading-5 text-foreground">{choice.label}</span>
-                  <span className="mt-0.5 block text-caption leading-5 text-faint">{choice.caption}</span>
-                </span>
-              </label>
+                checked={audience === choice.value}
+                label={choice.label}
+                caption={choice.caption}
+                control={
+                  <input
+                    type="radio"
+                    name="send-audience"
+                    value={choice.value}
+                    checked={audience === choice.value}
+                    onChange={() => {
+                      setAudience(choice.value);
+                      setConfirmSlug("");
+                      markDirty();
+                    }}
+                    className="mt-0.5 size-3.5 shrink-0 accent-foreground"
+                  />
+                }
+              />
             ))}
           </div>
           {audience === "subscriber" ? (
@@ -127,7 +124,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
             </Field>
           ) : null}
           {audience === "subscriber" && probe.data?.subscriber ? (
-            <p className="text-caption leading-5 text-faint">
+            <p className="text-caption text-faint">
               {probe.data.subscriber.exists
                 ? `Can receive: ${probe.data.subscriber.has_push_device ? "push " : ""}${probe.data.subscriber.has_phone ? "text " : ""}in-app`
                 : "This subscriber was not found in this project."}
@@ -136,46 +133,42 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
         </section>
 
         <section className="space-y-3 border-t border-line pt-5">
-          <h3 className="text-body font-semibold leading-5 text-foreground-secondary">Channels</h3>
+          <h3 className="text-body font-semibold text-muted-foreground">Channels</h3>
           <div className="grid gap-2 sm:grid-cols-3">
             {allChannels.map((channel) => {
               const reason = channelReason(channel);
               const disabled = reason !== null || !probe.data;
               return (
-                <label
+                <ChoiceCard
                   key={channel}
-                  className={`flex items-start gap-2.5 rounded-md border p-3 transition-colors duration-fast ease-out ${
-                    selectedChannels.includes(channel) ? "border-line-strong bg-fill" : "border-line bg-field"
-                  } ${disabled ? "opacity-75" : "cursor-pointer hover:border-line"}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedChannels.includes(channel)}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      setSelectedChannels((previous) => event.target.checked ? [...previous, channel] : previous.filter((entry) => entry !== channel));
-                      markDirty();
-                    }}
-                    className="mt-0.5 size-3.5 shrink-0 accent-white"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-body font-semibold leading-5 text-foreground">{channelLabels[channel]}</span>
-                    <span className="mt-0.5 block text-caption leading-5 text-faint">
-                      {reason ?? `${probe.data?.channels?.find((entry) => entry.channel === channel)?.recipient_count ?? 0} reachable`}
-                    </span>
-                  </span>
-                </label>
+                  checked={selectedChannels.includes(channel)}
+                  disabled={disabled}
+                  label={channelLabels[channel]}
+                  caption={reason ?? `${probe.data?.channels?.find((entry) => entry.channel === channel)?.recipient_count ?? 0} reachable`}
+                  control={
+                    <input
+                      type="checkbox"
+                      checked={selectedChannels.includes(channel)}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        setSelectedChannels((previous) => event.target.checked ? [...previous, channel] : previous.filter((entry) => entry !== channel));
+                        markDirty();
+                      }}
+                      className="mt-0.5 size-3.5 shrink-0 accent-foreground"
+                    />
+                  }
+                />
               );
             })}
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-body leading-5 text-foreground-secondary">
+            <label className="flex items-center gap-2 rounded-md text-body text-muted-foreground has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus">
               <input
                 type="checkbox"
                 checked={fallbackToSMS}
                 disabled={!effectiveChannels.includes("push")}
                 onChange={(event) => { setFallbackToSMS(event.target.checked); markDirty(); }}
-                className="size-3.5 accent-white"
+                className="size-3.5 accent-foreground"
               />
               Send a text message if push fails
             </label>
@@ -189,14 +182,14 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
         </section>
 
         <section className="space-y-3 border-t border-line pt-5">
-          <h3 className="text-body font-semibold leading-5 text-foreground-secondary">Message</h3>
+          <h3 className="text-body font-semibold text-muted-foreground">Message</h3>
           <div role="radiogroup" aria-label="Message source" className="flex gap-2">
             {[
               { value: "write" as const, label: "Write one" },
               { value: "saved" as const, label: "Saved message" },
             ].map((choice) => (
-              <label key={choice.value} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-body ${source === choice.value ? "border-line-strong bg-fill" : "border-line bg-field"}`}>
-                <input type="radio" name="message-source" value={choice.value} checked={source === choice.value} onChange={() => { setSource(choice.value); markDirty(); }} className="size-3.5 accent-white" />
+              <label key={choice.value} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-body has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus ${source === choice.value ? "border-line-strong bg-fill" : "border-line bg-field"}`}>
+                <input type="radio" name="message-source" value={choice.value} checked={source === choice.value} onChange={() => { setSource(choice.value); markDirty(); }} className="size-3.5 accent-foreground" />
                 {choice.label}
               </label>
             ))}
@@ -222,7 +215,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
                   ))}
                 </div>
               ) : null}
-              {selectedTemplate ? <p className="text-caption leading-5 text-faint">The preview uses sample subscriber details. Values you leave empty use the saved defaults.</p> : null}
+              {selectedTemplate ? <p className="text-caption text-faint">The preview uses sample subscriber details. Values you leave empty use the saved defaults.</p> : null}
             </div>
           ) : (
             <div className="space-y-3">
@@ -238,7 +231,7 @@ export function SendComposer({ workflow, projectName }: { workflow: SendWorkflow
             </div>
           )}
           <details className="rounded-md border border-line p-3">
-            <summary className="cursor-pointer text-body font-semibold leading-5 text-foreground-secondary">Advanced options</summary>
+            <summary className="cursor-pointer text-body font-semibold text-muted-foreground">Advanced options</summary>
             <div className="mt-3 space-y-3">
               {source === "write" ? (
                 <Field label="App data (optional)" hint="JSON your app receives with the message. People never see it.">

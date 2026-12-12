@@ -43,11 +43,11 @@ export function KeysPanel({ slug, canConfigure }: { slug: string; canConfigure: 
   return (
     <div className="space-y-4">
       <PanelTitle>Sending keys</PanelTitle>
-      <p className="text-body leading-5 text-muted-foreground">Your app uses a sending key to ask noti to send messages. Keep it private: anyone who has it can send messages as this project.</p>
+      <p className="text-body text-muted-foreground">Your app uses a sending key to ask noti to send messages. Keep it private: anyone who has it can send messages as this project.</p>
       <ErrorBanner message={error} />
       {createdKey ? (
-        <div className="rounded-md border border-warning-border bg-warning-surface p-4">
-          <div className="text-body font-semibold leading-5 text-warning">Save this key somewhere safe now — you will not see it again.</div>
+        <div className="rounded-md bg-warning-surface p-4 ring-1 ring-warning-border">
+          <div className="text-body font-semibold text-warning">Save this key somewhere safe now — you will not see it again.</div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <code className="break-all rounded-md bg-field px-2 py-1 font-mono text-caption text-foreground ring-1 ring-line">{createdKey}</code>
             <Button

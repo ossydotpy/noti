@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { listTemplates, putTemplate, type Template } from "../api/client";
 import { usePublishPreview } from "../components/previewRail";
-import { Badge, Button, Card, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
+import { Badge, Button, Card, ChoiceCard, PanelTitle, ErrorBanner, errorMessage, Field, MutedText, TextArea, TextInput } from "../components/ui";
 import { parseJsonObject, renderTemplateString, stringifyJson } from "../render";
 import { channelFrom, channelLabel, templateChannelChoices, type TemplateChannel } from "../templateChannel";
 import { flattenTemplateVariables, mergeTemplateVariables, removeTemplateVariables, templateVariableLabel, templateVariablePaths } from "../templateVariables";
@@ -12,25 +12,22 @@ function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: 
   return (
     <div role="radiogroup" aria-label="Send it as" className="grid gap-2 sm:grid-cols-3">
       {templateChannelChoices.map((choice) => (
-        <label
+        <ChoiceCard
           key={choice.value}
-          className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-3 transition-colors duration-fast ease-out ${
-            value === choice.value ? "border-line-strong bg-fill" : "border-line bg-field hover:border-line"
-          }`}
-        >
-          <input
-            type="radio"
-            name="message-channel"
-            value={choice.value}
-            checked={value === choice.value}
-            onChange={() => onChange(choice.value)}
-            className="mt-0.5 size-3.5 shrink-0 accent-white"
-          />
-          <span className="min-w-0">
-            <span className="block text-body font-semibold leading-5 text-foreground">{choice.label}</span>
-            <span className="mt-0.5 block text-caption leading-5 text-faint">{choice.caption}</span>
-          </span>
-        </label>
+          checked={value === choice.value}
+          label={choice.label}
+          caption={choice.caption}
+          control={
+            <input
+              type="radio"
+              name="message-channel"
+              value={choice.value}
+              checked={value === choice.value}
+              onChange={() => onChange(choice.value)}
+              className="mt-0.5 size-3.5 shrink-0 accent-foreground"
+            />
+          }
+        />
       ))}
     </div>
   );
@@ -39,7 +36,7 @@ function ChannelPicker({ value, onChange }: { value: TemplateChannel; onChange: 
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3 border-t border-line pt-5 first:border-t-0 first:pt-0">
-      <h3 className="text-body font-semibold leading-5 text-foreground-secondary">{title}</h3>
+      <h3 className="text-body font-semibold text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -197,9 +194,9 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     label="Message"
                     hint={
                       <>
-                        Add a blank like <span className="font-mono text-caption text-foreground-secondary">{"{{first_name}}"}</span> to insert a value.
+                        Add a blank like <span className="font-mono text-caption text-muted-foreground">{"{{first_name}}"}</span> to insert a value.
                         Subscriber details such as{" "}
-                        <span className="font-mono text-caption text-foreground-secondary">{"{{subscriber.first_name}}"}</span> fill in automatically.
+                        <span className="font-mono text-caption text-muted-foreground">{"{{subscriber.first_name}}"}</span> fill in automatically.
                       </>
                     }
                   >
@@ -207,8 +204,8 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                   </Field>
                   {variablePaths.length > 0 ? (
                     <div className="rounded-md border border-line bg-field p-3">
-                      <p className="text-caption font-semibold leading-5 text-foreground-secondary">Default values</p>
-                      <p className="mt-1 text-caption leading-5 text-faint">
+                      <p className="text-caption font-semibold text-muted-foreground">Default values</p>
+                      <p className="mt-1 text-caption text-faint">
                         Fill each blank to set what goes out when your app doesn't supply a value. Headline and message values also shape the preview.
                       </p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -246,7 +243,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                   </Field>
                 </FormSection>
                 <details className="group rounded-md border border-line p-3">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-body font-semibold leading-5 text-foreground-secondary [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-body font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
                     Advanced options
                     <CaretDown size={14} className="text-faint transition-transform duration-fast group-open:rotate-180" />
                   </summary>
@@ -256,7 +253,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
                     </Field>
                   </div>
                 </details>
-                <p className="text-caption leading-5 text-faint">
+                <p className="text-caption text-faint">
                   Subscriber details use Ada Lovelace's profile. The default values above fill the blanks.
                 </p>
               </div>
@@ -268,7 +265,7 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
               <Button type="button" onClick={closeForm}>
                 Cancel
               </Button>
-              <p className="w-full text-caption leading-5 text-faint sm:ml-auto sm:w-auto sm:max-w-105 sm:text-right">
+              <p className="w-full text-caption text-faint sm:ml-auto sm:w-auto sm:max-w-105 sm:text-right">
                 Changing the message, where it's sent, or default values creates a new version. A team note change alone does not.
               </p>
             </div>
@@ -283,12 +280,12 @@ export function TemplatesPanel({ slug, projectName, canConfigure }: { slug: stri
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-body font-semibold leading-5 text-foreground">{template.name}</span>
+                  <span className="text-body font-semibold text-foreground">{template.name}</span>
                   <Badge tone="neutral">Version {template.version}</Badge>
                   <Badge tone="neutral">{channelLabel(channelFrom(template.channel))}</Badge>
                 </div>
-                {template.description ? <p className="mt-1 text-body leading-5 text-muted-foreground">{template.description}</p> : null}
-                <p className="mt-2 text-body leading-5 text-foreground-secondary">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
+                {template.description ? <p className="mt-1 text-body text-muted-foreground">{template.description}</p> : null}
+                <p className="mt-2 text-body text-muted-foreground">{typeof template.content?.["body"] === "string" ? template.content["body"] : ""}</p>
               </div>
               {canConfigure ? <Button onClick={() => startEdit(template)}>Edit</Button> : null}
             </div>

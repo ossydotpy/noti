@@ -121,8 +121,8 @@ export function SendResultPanel({
 function ResultStat({ label, value }: { label: string; value: number }) {
   return (
     <div>
-      <div className="text-caption font-semibold leading-5 text-faint">{label}</div>
-      <div className="mt-1 text-display font-semibold leading-6 tabular-nums text-foreground">{value}</div>
+      <div className="text-caption font-semibold text-faint">{label}</div>
+      <div className="mt-1 text-display font-semibold tabular-nums text-foreground">{value}</div>
     </div>
   );
 }

@@ -111,9 +111,9 @@ export function TopicsPanel({ slug, canConfigure }: { slug: string; canConfigure
             <Card key={topic.slug} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="text-body font-semibold leading-5 text-foreground">{topic.name}</div>
+                  <div className="text-body font-semibold text-foreground">{topic.name}</div>
                   <div className="mt-1 font-mono text-caption text-muted-foreground">{topic.slug}</div>
-                  {topic.description ? <p className="mt-1 text-body leading-5 text-muted-foreground">{topic.description}</p> : null}
+                  {topic.description ? <p className="mt-1 text-body text-muted-foreground">{topic.description}</p> : null}
                 </div>
                 {canConfigure ? (
                   <Button

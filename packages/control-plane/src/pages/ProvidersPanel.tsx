@@ -169,7 +169,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
             <Button onClick={() => setTestTarget(null)}>Close</Button>
           </div>
           {testResult ? (
-            <div className="mt-4 rounded-md bg-field px-3 py-2 text-body leading-5 text-foreground-secondary ring-1 ring-line">
+            <div className="mt-4 rounded-md bg-field px-3 py-2 text-body text-muted-foreground ring-1 ring-line">
               <span className="font-medium">{testResult.status === "sent" ? "Sent" : testResult.status === "failed" ? "Could not send" : testResult.status}</span>
               {testResult.external_id ? <span className="ml-2 font-mono text-caption">Reference: {testResult.external_id}</span> : null}
               {testResult.error_code ? <span className="ml-2 font-mono text-caption">Code: {testResult.error_code}</span> : null}
@@ -185,7 +185,7 @@ export function ProvidersPanel({ slug, canConfigure }: { slug: string; canConfig
           <Card key={`${provider.type}/${provider.name}`} className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-body font-semibold leading-5 text-foreground">
+                <div className="text-body font-semibold text-foreground">
                   {humanizeName(provider.type)} / {provider.name}
                 </div>
                 <div className="mt-1 text-caption text-muted-foreground">

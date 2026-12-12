@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build": "node scripts/check-tokens.mjs && tsc --noEmit -p tsconfig.json && vite build",
+    "check:tokens": "node scripts/check-tokens.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "generate": "openapi-typescript ../openapi.yaml -o src/schema.d.ts",

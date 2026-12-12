@@ -31,7 +31,6 @@
   --color-field-hover: var(--field-hover);
   --color-deep: var(--deep);
   --color-muted-foreground: var(--muted-foreground);
-  --color-foreground-secondary: var(--muted-foreground);
   --color-faint: var(--faint);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
@@ -150,7 +149,8 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease, fill 120ms ease,
+      stroke 120ms ease !important;
     scroll-behavior: auto !important;
   }
 }

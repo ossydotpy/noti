@@ -113,8 +113,8 @@ export function ProjectsPage() {
                   className="group flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-fast ease-out hover:bg-fill-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-body font-semibold leading-5 text-foreground">{project.name}</span>
-                    <span className="block truncate font-mono text-caption leading-5 text-faint">{project.slug}</span>
+                    <span className="block truncate text-body font-semibold text-foreground">{project.name}</span>
+                    <span className="block truncate font-mono text-caption text-faint">{project.slug}</span>
                   </span>
                   <CaretRight
                     size={14}

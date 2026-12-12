@@ -92,7 +92,7 @@ export function ProjectDetailPage() {
         title={current.name}
         caption={
           <>
-            Short name <span className="font-mono text-caption text-foreground-secondary">{current.slug}</span>
+            Short name <span className="font-mono text-caption text-muted-foreground">{current.slug}</span>
           </>
         }
         actions={

@@ -52,7 +52,7 @@ export function InstanceHealthPage() {
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left">
             <thead>
-              <tr className="border-b border-line text-caption leading-5 text-faint">
+              <tr className="border-b border-line text-caption text-faint">
                 <th className="pb-2 pr-4 font-semibold">What is checked</th>
                 <th className="pb-2 pr-4 font-semibold">Status</th>
                 <th className="pb-2 font-semibold">Details</th>
@@ -61,13 +61,13 @@ export function InstanceHealthPage() {
             <tbody>
               {(doctor.checks ?? []).map((check) => (
                 <tr key={check.name} className="border-b border-line last:border-b-0">
-                  <td className="py-2.5 pr-4 font-mono text-caption text-foreground-secondary">{check.name}</td>
+                  <td className="py-2.5 pr-4 font-mono text-caption text-muted-foreground">{check.name}</td>
                   <td className="py-2.5 pr-4">
                     <Badge tone={check.status === "pass" ? "green" : check.status === "warn" ? "amber" : "red"}>
                       {check.status === "pass" ? "Passed" : check.status === "warn" ? "Warning" : "Problem"}
                     </Badge>
                   </td>
-                  <td className="py-2.5 text-body leading-5 text-muted-foreground">{check.message}</td>
+                  <td className="py-2.5 text-body text-muted-foreground">{check.message}</td>
                 </tr>
               ))}
             </tbody>

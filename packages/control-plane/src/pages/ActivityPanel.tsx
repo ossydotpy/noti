@@ -50,8 +50,8 @@ function NotificationRow({ slug, notification }: { slug: string; notification: A
             <Badge tone={statusTone(notification.status)}>{notification.status}</Badge>
             <span className="text-caption text-faint">{formatDateTime(notification.created_at)}</span>
           </div>
-          <div className="mt-1 truncate text-body font-semibold leading-5 text-foreground">{notification.title ?? notification.body ?? "(no text)"}</div>
-          <div className="mt-1 text-caption leading-5 text-faint">
+          <div className="mt-1 truncate text-body font-semibold text-foreground">{notification.title ?? notification.body ?? "(no text)"}</div>
+          <div className="mt-1 text-caption text-faint">
             {channelList(notification.channels)} · deliveries {notification.delivery_count} · success {notification.success_count} · failed {notification.failure_count} ·{" "}
             {notification.admin_key_name ?? "API"}
           </div>
@@ -75,15 +75,15 @@ function NotificationDetail({ detail }: { detail: { data?: AdminNotificationDeta
   }
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <div className="text-caption leading-5 text-faint">
+      <div className="text-caption text-faint">
         Created {formatDateTime(detail.data.created_at)} · batch <span className="font-mono">{detail.data.batch_id}</span>
       </div>
       <div className="mt-2 space-y-2">
         {(detail.data.deliveries ?? []).map((delivery) => (
-          <div key={delivery.id} className="rounded-md bg-field px-3 py-2 text-caption leading-5 ring-1 ring-line">
+          <div key={delivery.id} className="rounded-md bg-field px-3 py-2 text-caption ring-1 ring-line">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={statusTone(delivery.status)}>{delivery.status}</Badge>
-              <span className="text-foreground-secondary">{delivery.channel}</span>
+              <span className="text-muted-foreground">{delivery.channel}</span>
               <span className="text-faint">{delivery.target_address ?? "no target stored"}</span>
               <span className="font-mono text-faint">{delivery.provider_id ? delivery.provider_id.slice(0, 8) : "no provider"}</span>
               {delivery.error_code ? <span className="font-mono text-danger">{delivery.error_code}</span> : null}
@@ -117,7 +117,7 @@ function BroadcastRow({ slug, broadcast, canSend }: { slug: string; broadcast: A
             {broadcast.notifications_created} of {broadcast.subscriber_count} created
           </span>
         </div>
-        <div className="mt-1 text-caption leading-5 text-faint">by {broadcast.admin_key_name ?? "API"}</div>
+        <div className="mt-1 text-caption text-faint">by {broadcast.admin_key_name ?? "API"}</div>
         {cancel.error ? <ErrorBanner message={errorMessage(cancel.error)} /> : null}
       </div>
       {canSend && active ? (
