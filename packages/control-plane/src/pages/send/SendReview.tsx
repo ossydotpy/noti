@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { usePublishPreview } from "../../components/previewRail";
-import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, errorMessage } from "../../components/ui";
+import { Button, Card, ErrorBanner, Field, MutedText, PanelTitle, TextInput, WarningBanner, errorMessage } from "../../components/ui";
 import { channelLabels } from "./types";
 import type { SendWorkflow } from "./useSendWorkflow";
 
@@ -45,15 +45,15 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
       <div>
         <Card className="space-y-4 p-4">
           <div>
-            <div className="text-[13px] font-[530] leading-5 text-foreground">Audience</div>
-            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+            <div className="text-body font-semibold text-foreground">Audience</div>
+            <p className="mt-1 text-body text-muted-foreground">
               {audience === "subscriber" ? `One person: ${externalID.trim()}` : audience === "topic" ? `Topic: ${topicSlug}` : "Everyone in this project"}
             </p>
           </div>
           <div>
-            <div className="text-[13px] font-[530] leading-5 text-foreground">Reach</div>
-            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">Creates {audienceCount} notification{audienceCount === 1 ? "" : "s"}.</p>
-            <ul className="mt-2 space-y-1 text-[13px] leading-5 text-foreground-secondary">
+            <div className="text-body font-semibold text-foreground">Reach</div>
+            <p className="mt-1 text-body text-muted-foreground">Creates {audienceCount} notification{audienceCount === 1 ? "" : "s"}.</p>
+            <ul className="mt-2 space-y-1 text-body text-muted-foreground">
               {(reviewPreview.data?.channels ?? []).map((entry) => (
                 <li key={entry.channel}>
                   {channelLabels[entry.channel]}: {entry.recipient_count} recipient{entry.recipient_count === 1 ? "" : "s"}
@@ -62,25 +62,25 @@ export function SendReview({ workflow, projectName, slug }: { workflow: SendWork
             </ul>
           </div>
           {smsReach > 0 ? (
-            <div className="rounded-md bg-[#f5c451]/10 px-3 py-2 text-[13px] leading-5 text-[#f5c451] ring-1 ring-[#f5c451]/25">
+            <WarningBanner>
               This sends {smsReach} text message{smsReach === 1 ? "" : "s"}. Text messages cost money.
-            </div>
+            </WarningBanner>
           ) : null}
           {fallbackSMSReach > 0 ? (
-            <div className="rounded-md bg-[#f5c451]/10 px-3 py-2 text-[13px] leading-5 text-[#f5c451] ring-1 ring-[#f5c451]/25">
+            <WarningBanner>
               If push fails, this can send up to {fallbackSMSReach} text message{fallbackSMSReach === 1 ? "" : "s"}. Text messages cost money.
-            </div>
+            </WarningBanner>
           ) : null}
           {audience === "all" ? (
             <Field label={`Type ${slug} to confirm`} hint="Everyone is the largest audience. Typing the project short name prevents a wrong click.">
               <TextInput value={confirmSlug} onChange={(event) => setConfirmSlug(event.target.value)} className="font-mono" />
             </Field>
           ) : null}
-          <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
             <Button variant="primary" disabled={!canSubmit || send.isPending} onClick={() => send.mutate()}>
               {send.isPending ? "Sending..." : "Send now"}
             </Button>
-            <MutedText className="text-xs">Messages go out immediately.</MutedText>
+            <MutedText className="text-caption">Messages go out immediately.</MutedText>
           </div>
         </Card>
       </div>

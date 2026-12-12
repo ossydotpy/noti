@@ -43,9 +43,9 @@ function Brand() {
   return (
     <Link
       to="/"
-      className="flex h-7 items-center gap-2 rounded-md px-1.5 text-[13px] font-[530] text-foreground transition-colors duration-[85ms] ease-out hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+      className="flex h-8 items-center gap-2 rounded-md px-1.5 text-body font-semibold text-foreground transition-colors duration-fast ease-out hover:bg-fill-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <span className="grid size-[18px] place-items-center rounded-[5px] bg-white/[0.08] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)]">
+      <span className="grid size-4.5 place-items-center rounded-chip bg-fill ring-1 ring-inset ring-line">
         <Bell size={11} weight="fill" />
       </span>
       noti
@@ -57,18 +57,18 @@ function InstanceStatus() {
   const health = useHealth();
   const ok = health.data?.doctor.ok ?? false;
   const state = health.isLoading
-    ? { label: "Checking instance", dot: "bg-white/25" }
+    ? { label: "Checking instance", dot: "bg-foreground/25" }
     : health.error || !health.data
-      ? { label: "Instance unreachable", dot: "bg-[#f2797a]" }
+      ? { label: "Instance unreachable", dot: "bg-danger" }
       : ok
-        ? { label: "All systems ok", dot: "bg-[#c8f56a]" }
-        : { label: "Needs attention", dot: "bg-[#f5c451]" };
+        ? { label: "All systems ok", dot: "bg-success" }
+        : { label: "Needs attention", dot: "bg-warning" };
   return (
     <Link
       to="/instance"
-      className="flex h-7 items-center gap-2 rounded-md px-2 text-[13px] font-[530] text-muted-foreground transition-colors duration-[85ms] ease-out hover:bg-white/[0.04] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+      className="flex h-8 items-center gap-2 rounded-md px-2 text-body font-semibold text-muted-foreground transition-colors duration-fast ease-out hover:bg-fill-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <span className={`size-[6px] rounded-full ${state.dot}`} />
+      <span className={`size-1.5 rounded-full ${state.dot}`} />
       {state.label}
     </Link>
   );
@@ -102,8 +102,8 @@ function SectionNav() {
   }, [location.pathname]);
 
   return (
-    <div className="flex h-[49px] shrink-0 items-end gap-4 px-2 pr-4 max-md:pr-2">
-      <div ref={listRef} className="no-scrollbar relative flex h-12 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-[5px]">
+    <div className="flex h-12 shrink-0 items-end gap-4 px-2 pr-4 max-md:pr-2">
+      <div ref={listRef} className="no-scrollbar relative flex h-12 min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.25">
         {sections.map((section) => {
           const isActive = section.to === "/" ? !location.pathname.startsWith("/instance") : location.pathname.startsWith(section.to);
           return (
@@ -111,8 +111,8 @@ function SectionNav() {
               key={section.to}
               to={section.to}
               aria-current={isActive ? "page" : undefined}
-              className={`flex h-7 shrink-0 items-center rounded-md px-[11px] text-[13px] font-[530] transition-colors duration-[85ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
-                isActive ? "text-foreground" : "text-faint hover:bg-white/[0.04] hover:text-foreground"
+              className={`flex h-8 shrink-0 items-center rounded-md px-2.75 text-body font-semibold transition-colors duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                isActive ? "text-foreground" : "text-faint hover:bg-fill-subtle hover:text-foreground"
               }`}
             >
               <span data-nav-label>{section.label}</span>
@@ -121,7 +121,7 @@ function SectionNav() {
         })}
         <span
           aria-hidden
-          className="absolute bottom-0 left-0 z-10 h-px bg-foreground transition-[transform,width,opacity] duration-[180ms] ease-[var(--ease-out)] motion-reduce:transition-none"
+          className="absolute bottom-0 left-0 z-10 h-px bg-foreground transition-[transform,width,opacity] duration-200 ease-out motion-reduce:transition-none"
           style={{
             transform: `translateX(${indicator?.x ?? 0}px)`,
             width: indicator?.width ?? 0,
@@ -157,11 +157,11 @@ function Chrome() {
   return (
     <header className="flex h-11 shrink-0 items-center gap-1 px-2">
       <Brand />
-      <span aria-hidden className="mx-1 h-3.5 w-px bg-white/[0.08]" />
-      <span className="truncate text-[13px] text-muted-foreground">{context}</span>
+      <span aria-hidden className="mx-1 h-3.5 w-px bg-fill" />
+      <span className="truncate text-body text-muted-foreground">{context}</span>
       <div className="ml-auto flex items-center gap-1">
         <InstanceStatus />
-        <span className="hidden px-1 text-[13px] text-faint sm:inline">{accessLabel(session?.scope)}</span>
+        <span className="hidden px-1 text-body text-faint sm:inline">{accessLabel(session?.scope)}</span>
       </div>
     </header>
   );
@@ -187,11 +187,11 @@ export function Rail() {
               status ? (
                 status.database.reachable ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="size-[6px] rounded-full bg-[#c8f56a]" />
+                    <span className="size-1.5 rounded-full bg-success" />
                     {status.database.latency_ms}ms
                   </span>
                 ) : (
-                  <span className="text-[#f2797a]">Not connected</span>
+                  <span className="text-danger">Not connected</span>
                 )
               ) : (
                 "-"
@@ -206,10 +206,10 @@ export function Rail() {
         <SectionHeader title="Session" caption={session ? `Signed in as ${session.name}` : "Signed out"} />
         <dl className="mt-4">
           <StatRow label="Access" value={accessLabel(session?.scope)} />
-          <StatRow label="Key" value={<span className="font-mono text-xs">{session?.prefix ?? "-"}</span>} />
+          <StatRow label="Key" value={<span className="font-mono text-caption">{session?.prefix ?? "-"}</span>} />
           <StatRow label="Expires" value={session?.expires_at ? timeLeft(session.expires_at) : "-"} />
         </dl>
-        <MutedText className="mt-3 text-xs text-faint">Signing in again extends the session by two hours.</MutedText>
+        <MutedText className="mt-3 text-caption text-faint">Signing in again extends the session by two hours.</MutedText>
       </section>
       </>
       )}
@@ -221,10 +221,10 @@ function Layout() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-deep px-2 pb-2 text-foreground">
       <Chrome />
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[10px] rounded-b-[14px] bg-background shadow-[var(--shadow-raised)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-panel rounded-b-panel-lg bg-background shadow-raised">
         <SectionNav />
-        <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgba(255,255,255,0.16)_transparent] [scrollbar-width:thin]">
-          <div className="mx-auto w-[min(calc(100%_-_4rem),1432px)] pb-16 pt-16 max-md:w-[calc(100%_-_2rem)] max-md:pt-8">
+        <main className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+          <div className="mx-auto w-full max-w-shell pb-16 pt-16 max-md:max-w-shell-sm max-md:pt-8">
             <PreviewRailProvider>
               <div className="grid gap-16 xl:grid-cols-[minmax(0,1fr)_352px]">
                 <div className="min-w-0">

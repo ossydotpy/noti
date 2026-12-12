@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 
 const inputClass =
-  "h-9 w-full rounded-md border border-input bg-[#1b1b1b] px-2.5 text-[13px] text-foreground placeholder:text-faint transition-colors duration-[85ms] ease-out hover:border-white/20 focus:border-white/25 focus:bg-[#1e1e1e] focus:outline-none focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-50";
+  "h-9 w-full rounded-md border border-line-strong bg-field px-2.5 text-body text-foreground placeholder:text-faint transition-colors duration-fast ease-out hover:border-focus focus:border-focus focus:bg-field-hover focus:outline-none focus:ring-2 focus:ring-focus disabled:cursor-not-allowed";
 
 export function PageHeader({ title, caption, meta, actions }: { title: ReactNode; caption?: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
   return (
@@ -26,8 +26,8 @@ export function SectionHeader({ title, caption, action }: { title: ReactNode; ca
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="text-[15px] font-[530] leading-5 text-foreground">{title}</h2>
-        {caption ? <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{caption}</p> : null}
+        <h2 className="text-title font-semibold text-foreground">{title}</h2>
+        {caption ? <p className="mt-1 text-body text-muted-foreground">{caption}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
@@ -35,34 +35,34 @@ export function SectionHeader({ title, caption, action }: { title: ReactNode; ca
 }
 
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="text-[21px] font-[530] leading-6 tracking-[-0.01em] text-foreground">{children}</h1>;
+  return <h1 className="text-display font-semibold tracking-tighten text-foreground">{children}</h1>;
 }
 
 export function PanelTitle({ children }: { children: ReactNode }) {
-  return <h2 className="text-[15px] font-[530] leading-5 text-foreground">{children}</h2>;
+  return <h2 className="text-title font-semibold text-foreground">{children}</h2>;
 }
 
 export function MutedText({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={`text-[13px] leading-5 text-muted-foreground ${className ?? ""}`}>{children}</p>;
+  return <p className={`text-body text-muted-foreground ${className ?? ""}`}>{children}</p>;
 }
 
 export function DetailLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Link
       to={to}
-      className="inline-flex h-7 items-center gap-1.5 rounded-md bg-white/[0.06] px-3 text-[13px] font-[530] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_2px_rgba(0,0,0,0.4)] ring-1 ring-white/[0.14] transition-[background-color,transform] duration-[85ms] ease-out hover:bg-white/[0.09] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+      className="inline-flex h-8 items-center gap-1.5 rounded-md bg-fill px-3 text-body font-semibold text-foreground shadow-lift ring-1 ring-line transition-[background-color,transform] duration-fast ease-out hover:bg-fill-strong active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       {children}
-      <CaretRight size={13} weight="bold" className="text-muted-foreground" />
+      <CaretRight size={14} weight="bold" className="text-muted-foreground" />
     </Link>
   );
 }
 
 export function StatRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.06] py-2 last:border-b-0 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
-      <dt className="text-[13px] leading-5 text-muted-foreground">{label}</dt>
-      <dd className="text-[13px] font-[530] leading-5 text-foreground tabular-nums max-sm:text-left">{value}</dd>
+    <div className="flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
+      <dt className="text-body text-muted-foreground">{label}</dt>
+      <dd className="text-body font-semibold text-foreground tabular-nums max-sm:text-left">{value}</dd>
     </div>
   );
 }
@@ -71,10 +71,10 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   return (
     <div>
       <label className="block">
-        <span className="mb-2 block text-[12px] font-[530] leading-4 text-muted-foreground">{label}</span>
+        <span className="mb-2 block text-caption font-semibold text-muted-foreground">{label}</span>
         {children}
       </label>
-      {hint ? <p className="mt-1.5 text-[12px] leading-[18px] text-faint">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-caption text-faint">{hint}</p> : null}
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function NumberInput(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={`${inputClass} h-auto py-2 font-mono text-xs leading-5 ${props.className ?? ""}`} />;
+  return <textarea {...props} className={`${inputClass} h-auto py-2 font-mono text-body leading-6 ${props.className ?? ""}`} />;
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -102,35 +102,35 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({ variant = "secondary", ...props }: ButtonProps) {
   const styles = {
     primary:
-      "h-8 bg-foreground px-3.5 text-[13px] font-[530] text-background hover:bg-white/90 active:scale-[0.97] disabled:bg-white/[0.06] disabled:text-faint disabled:hover:bg-white/[0.06]",
+      "h-9 bg-foreground px-3.5 text-body font-semibold text-background hover:bg-foreground/90 active:scale-[0.97] disabled:bg-fill disabled:text-faint disabled:hover:bg-fill",
     secondary:
-      "h-7 bg-white/[0.06] px-3 text-[13px] font-[530] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_1px_2px_rgba(0,0,0,0.4)] ring-1 ring-white/[0.14] hover:bg-white/[0.09] active:scale-[0.97] disabled:bg-transparent disabled:text-faint disabled:shadow-none disabled:ring-white/[0.06] disabled:hover:bg-transparent",
+      "h-8 bg-fill px-3 text-body font-semibold text-foreground shadow-lift ring-1 ring-line hover:bg-fill-strong active:scale-[0.97] disabled:bg-transparent disabled:text-faint disabled:shadow-none disabled:ring-line disabled:hover:bg-transparent",
     danger:
-      "h-7 bg-[#f2797a]/10 px-3 text-[13px] font-[530] text-[#f2797a] ring-1 ring-[#f2797a]/25 hover:bg-[#f2797a]/15 active:scale-[0.97] disabled:bg-transparent disabled:text-[#f2797a]/40 disabled:ring-[#f2797a]/10 disabled:hover:bg-transparent",
+      "h-8 bg-danger-surface px-3 text-body font-semibold text-danger ring-1 ring-danger-border hover:bg-danger-surface-hover active:scale-[0.97] disabled:bg-transparent disabled:text-danger/70 disabled:ring-danger-surface disabled:hover:bg-transparent",
     ghost:
-      "h-7 px-2 text-[13px] font-[530] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground active:scale-[0.97] disabled:text-faint/50 disabled:hover:bg-transparent",
+      "h-8 px-2 text-body font-semibold text-muted-foreground hover:bg-fill hover:text-foreground active:scale-[0.97] disabled:text-faint disabled:hover:bg-transparent",
   } as const;
   return (
     <button
       {...props}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md leading-none transition-[background-color,color,box-shadow,transform] duration-[85ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25 disabled:pointer-events-none ${styles[variant]} ${props.className ?? ""}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md leading-none transition-[background-color,color,box-shadow,transform] duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none ${styles[variant]} ${props.className ?? ""}`}
     />
   );
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-md border border-border bg-card ${className ?? ""}`}>{children}</section>;
+  return <section className={`rounded-md border border-line bg-card ${className ?? ""}`}>{children}</section>;
 }
 
 export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "green" | "red" | "amber"; children: ReactNode }) {
   const tones = {
-    neutral: "bg-white/[0.07] text-muted-foreground shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)]",
-    green: "bg-[#c8f56a]/10 text-[#c8f56a] shadow-[inset_0_0_0_0.5px_rgba(200,245,106,0.22)]",
-    red: "bg-[#f2797a]/10 text-[#f2797a] shadow-[inset_0_0_0_0.5px_rgba(242,121,122,0.22)]",
-    amber: "bg-[#f5c451]/10 text-[#f5c451] shadow-[inset_0_0_0_0.5px_rgba(245,196,81,0.22)]",
+    neutral: "bg-fill text-muted-foreground ring-1 ring-inset ring-line",
+    green: "bg-success-surface text-success ring-1 ring-inset ring-success-border",
+    red: "bg-danger-surface text-danger ring-1 ring-inset ring-danger-border",
+    amber: "bg-warning-surface text-warning ring-1 ring-inset ring-warning-border",
   } as const;
   return (
-    <span className={`inline-flex h-[18px] items-center rounded-[3px] px-1.5 text-[11px] font-[530] leading-none ${tones[tone]}`}>
+    <span className={`inline-flex h-5 items-center rounded-badge px-2 text-badge font-semibold leading-none ${tones[tone]}`}>
       {children}
     </span>
   );
@@ -141,9 +141,45 @@ export function ErrorBanner({ message }: { message: string | null }) {
     return null;
   }
   return (
-    <div role="alert" className="rounded-md bg-[#f2797a]/10 px-3 py-2 text-[13px] leading-5 text-[#f2797a] ring-1 ring-[#f2797a]/25">
+    <div role="alert" className="rounded-md bg-danger-surface px-3 py-2 text-body text-danger ring-1 ring-danger-border">
       {message}
     </div>
+  );
+}
+
+export function WarningBanner({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-md bg-warning-surface px-3 py-2 text-body text-warning ring-1 ring-warning-border">
+      {children}
+    </div>
+  );
+}
+
+export function ChoiceCard({
+  checked,
+  disabled = false,
+  label,
+  caption,
+  control,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: ReactNode;
+  caption?: ReactNode;
+  control: ReactNode;
+}) {
+  return (
+    <label
+      className={`flex items-start gap-2.5 rounded-md border p-3 transition-colors duration-fast ease-out has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus ${
+        checked ? "border-line-strong bg-fill" : "border-line bg-field"
+      } ${disabled ? "opacity-75" : "cursor-pointer hover:border-line"}`}
+    >
+      {control}
+      <span className="min-w-0">
+        <span className="block text-body font-semibold text-foreground">{label}</span>
+        {caption ? <span className="mt-0.5 block text-caption text-faint">{caption}</span> : null}
+      </span>
+    </label>
   );
 }
 
@@ -165,10 +201,10 @@ export function ConfirmDialog({
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-[2px]" />
-        <AlertDialog.Content className="fixed inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-lg border border-white/10 bg-[#242424] p-6 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.8)]">
-          <AlertDialog.Title className="text-[15px] font-[530] leading-5 text-foreground">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-[13px] leading-5 text-muted-foreground">{description}</AlertDialog.Description>
+        <AlertDialog.Overlay className="fixed inset-0 bg-overlay backdrop-blur-xs duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
+        <AlertDialog.Content className="fixed inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-lg border border-line-strong bg-card p-6 shadow-dialog duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none">
+          <AlertDialog.Title className="text-title font-semibold text-foreground">{title}</AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-body text-muted-foreground">{description}</AlertDialog.Description>
           <div className="mt-6 flex justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button type="button">Cancel</Button>

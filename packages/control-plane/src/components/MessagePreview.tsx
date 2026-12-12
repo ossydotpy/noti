@@ -19,7 +19,7 @@ function useMounted(): boolean {
 function ScreenFade({ children }: { children: ReactNode }) {
   const mounted = useMounted();
   return (
-    <div className={`flex min-h-0 flex-1 flex-col transition-opacity duration-150 ease-[var(--ease-out)] motion-reduce:transition-none ${mounted ? "opacity-100" : "opacity-0"}`}>
+    <div className={`flex min-h-0 flex-1 flex-col transition-opacity duration-150 ease-out motion-reduce:transition-none ${mounted ? "opacity-100" : "opacity-0"}`}>
       {children}
     </div>
   );
@@ -36,15 +36,15 @@ function AppIcon({ name, className }: { name: string; className: string }) {
 
 function ChannelSwitch({ active, onChange }: { active: PreviewChannel; onChange: (channel: PreviewChannel) => void }) {
   return (
-    <div role="group" aria-label="Preview channel" className="flex w-fit items-center gap-0.5 rounded-md bg-white/[0.06] p-0.5 ring-1 ring-white/[0.08]">
+    <div role="group" aria-label="Preview channel" className="flex w-fit items-center gap-0.5 rounded-md bg-white/[0.06] p-0.5 ring-1 ring-white/[0.16]">
       {previewChannelOptions.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={active === option.value}
           onClick={() => onChange(option.value)}
-          className={`h-7 rounded-[5px] px-3 text-[12px] font-[530] transition-[transform,translate,scale,background-color,color] duration-[85ms] ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
-            active === option.value ? "bg-white/[0.1] text-foreground" : "text-faint hover:text-foreground"
+          className={`h-7 rounded-chip px-3 text-caption font-semibold transition-[transform,translate,scale,background-color,color] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+            active === option.value ? "bg-fill-strong text-foreground" : "text-faint hover:text-foreground"
           }`}
         >
           {option.label}
@@ -186,7 +186,7 @@ export function MessagePreview({ message, channel }: { message: PreviewMessage; 
   const mounted = useMounted();
 
   return (
-    <div className={`mx-auto w-full max-w-[320px] select-none transition-[opacity,transform,translate,scale] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${mounted ? "opacity-100 scale-100" : "opacity-0 scale-[0.97]"}`}>
+    <div className={`mx-auto w-full max-w-[320px] select-none transition-[opacity,transform,translate,scale] duration-200 ease-out motion-reduce:transition-none ${mounted ? "opacity-100 scale-100" : "opacity-0 scale-[0.97]"}`}>
       {available.length > 1 ? (
         <div className="mb-3 flex justify-center">
           <ChannelSwitch active={active} onChange={setSelected} />

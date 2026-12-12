@@ -99,12 +99,12 @@ export function SendResultPanel({
           <ResultStat label="Delivered" value={delivered} />
           <ResultStat label="Failed" value={failed} />
         </div>
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
           <Badge tone={terminal ? (failed > 0 ? "amber" : "green") : "neutral"}>{terminal ? "Finished" : "In progress"}</Badge>
           {showActivityLink ? (
             <Link
               to={`/projects/${encodeURIComponent(slug)}?tab=activity&batch_id=${encodeURIComponent(batchID ?? "")}`}
-              className="inline-flex h-7 items-center rounded-md bg-white/[0.06] px-3 text-[13px] font-[530] text-foreground ring-1 ring-white/[0.14] transition-colors duration-[85ms] ease-out hover:bg-white/[0.09]"
+              className="inline-flex h-7 items-center rounded-md bg-fill px-3 text-body font-semibold text-foreground ring-1 ring-line transition-colors duration-fast ease-out hover:bg-fill-strong"
             >
               See this send in Activity
             </Link>
@@ -121,8 +121,8 @@ export function SendResultPanel({
 function ResultStat({ label, value }: { label: string; value: number }) {
   return (
     <div>
-      <div className="text-[12px] font-[530] leading-4 text-faint">{label}</div>
-      <div className="mt-1 text-[21px] font-[530] leading-6 tabular-nums text-foreground">{value}</div>
+      <div className="text-caption font-semibold text-faint">{label}</div>
+      <div className="mt-1 text-display font-semibold tabular-nums text-foreground">{value}</div>
     </div>
   );
 }
