@@ -155,7 +155,7 @@ export function WarningBanner({ children }: { children: ReactNode }) {
   );
 }
 
-function Reveal({ open, id, children }: { open: boolean; id: string; children: ReactNode }) {
+export function Reveal({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
   return (
     <div
       id={id}
