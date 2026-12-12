@@ -34,7 +34,7 @@ export function LoginPage() {
         <span className="text-body text-faint">control plane</span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-panel rounded-b-panel-lg bg-background shadow-raised">
-        <main className="flex flex-1 items-center justify-center overflow-y-auto px-6 pb-16">
+        <main className="flex flex-1 items-center justify-center overflow-y-auto no-scrollbar px-6 pb-16">
           <div className="w-full max-w-95">
             <h1 className="text-display font-semibold tracking-tighten text-foreground">Welcome to noti</h1>
             <MutedText className="mt-1.5">Sign in to manage your projects and the messages they send.</MutedText>

@@ -223,7 +223,7 @@ function Layout() {
       <Chrome />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-panel rounded-b-panel-lg bg-background shadow-raised">
         <SectionNav />
-        <main className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+        <main className="min-h-0 flex-1 overflow-y-auto no-scrollbar">
           <div className="mx-auto w-full max-w-shell pb-16 pt-16 max-md:max-w-shell-sm max-md:pt-8">
             <PreviewRailProvider>
               <div className="grid gap-16 xl:grid-cols-[minmax(0,1fr)_352px]">
