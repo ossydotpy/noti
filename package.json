@@ -2,6 +2,10 @@
   "name": "noti-monorepo",
   "private": true,
   "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "dev:restart": "bash scripts/dev.sh restart",
+    "dev:stop": "bash scripts/dev.sh stop",
+    "dev:status": "bash scripts/dev.sh status",
     "build": "pnpm --filter noti-sdk build && pnpm --filter noti-client build && pnpm --filter control-plane build",
     "typecheck": "pnpm --filter noti-sdk typecheck && pnpm --filter noti-client typecheck && pnpm --filter control-plane typecheck",
     "check": "pnpm typecheck && (cd server && go vet -mod=vendor ./... && go test -mod=vendor ./internal/...) && (cd packages/sdk-python && uv run ruff check . && uv run pyright)",
