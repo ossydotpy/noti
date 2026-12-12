@@ -51,7 +51,7 @@ func NewHandler(fsys fs.FS) http.Handler {
 				return
 			}
 		}
-		serveIndex(w, r, fsys)
+		serveIndex(w, fsys)
 	})
 }
 
@@ -64,7 +64,7 @@ func hasIndex(fsys fs.FS) bool {
 	return true
 }
 
-func serveIndex(w http.ResponseWriter, r *http.Request, fsys fs.FS) {
+func serveIndex(w http.ResponseWriter, fsys fs.FS) {
 	index, err := fs.ReadFile(fsys, "index.html")
 	if err != nil {
 		problem.WriteCoded(w, http.StatusServiceUnavailable, "not_ready", "control-plane UI assets were not embedded in this build")

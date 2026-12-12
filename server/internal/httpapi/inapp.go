@@ -351,7 +351,7 @@ func registerInAppSessionHandlers(api huma.API, deps RouterDeps, service *inapp.
 	})
 }
 
-func registerRefreshSessionHandler(api huma.API, deps RouterDeps, service *inapp.Service) {
+func registerRefreshSessionHandler(api huma.API, service *inapp.Service) {
 	huma.Register(api, huma.Operation{
 		OperationID: "refreshInAppSession",
 		Method:      http.MethodPost,
