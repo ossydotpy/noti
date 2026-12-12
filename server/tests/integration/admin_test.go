@@ -228,6 +228,10 @@ func TestAdminControlPlane(t *testing.T) {
 		if status != http.StatusOK || decodeObject(t, body)["version"] != float64(2) || decodeObject(t, body)["description"] != "New description" {
 			t.Fatalf("description-only template put: got status %d body %s, want 200 v2 New description", status, body)
 		}
+		status, _, body = doRequest(t, client, http.MethodPut, server.URL+"/api/v1/admin/projects/crud-app/templates/feed_notice", fullKey, []byte(`{"channel":"in_app","content":{"title":"Hi","body":"Hello"}}`), nil)
+		if status != http.StatusCreated || decodeObject(t, body)["channel"] != "in_app" {
+			t.Fatalf("create in-app template: got status %d body %s, want 201 in_app", status, body)
+		}
 		status, _, body = doRequest(t, client, http.MethodPost, server.URL+"/api/v1/admin/projects/crud-app/topics", fullKey, []byte(`{"name":"Announcements","description":"News"}`), nil)
 		if status != http.StatusCreated || decodeObject(t, body)["slug"] != "announcements" {
 			t.Fatalf("create topic: got status %d body %s, want 201 announcements", status, body)

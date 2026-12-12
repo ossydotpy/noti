@@ -1,5 +1,7 @@
-export type TemplateChannel = "*" | "push" | "sms";
-export type PreviewChannel = "push" | "sms";
+import { humanizeName } from "./render";
+
+export type TemplateChannel = "*" | "push" | "sms" | "in_app";
+export type PreviewChannel = "push" | "sms" | "in_app";
 
 interface TemplateChannelChoice {
   value: TemplateChannel;
@@ -10,28 +12,40 @@ interface TemplateChannelChoice {
 export const templateChannelChoices: TemplateChannelChoice[] = [
   { value: "push", label: "Push", caption: "A lock screen alert from your app" },
   { value: "sms", label: "Text", caption: "A regular SMS on their phone" },
-  { value: "*", label: "Both", caption: "The same words in both places" },
+  { value: "in_app", label: "In-app", caption: "A message in your app's notification feed" },
+  { value: "*", label: "All", caption: "The same words in every place" },
 ];
 
-export const previewChannelOptions: { value: PreviewChannel; label: string }[] = [
-  { value: "push", label: "Push preview" },
-  { value: "sms", label: "Text preview" },
+export const previewChannelOptions: { value: PreviewChannel; label: string; ariaLabel: string }[] = [
+  { value: "push", label: "Push", ariaLabel: "Push preview" },
+  { value: "sms", label: "Text", ariaLabel: "Text preview" },
+  { value: "in_app", label: "In-app", ariaLabel: "In-app preview" },
 ];
 
-const channelBadges: Record<TemplateChannel, string> = {
+export const channelShortLabels: Record<Exclude<TemplateChannel, "*">, string> = {
   push: "Push",
-  sms: "Text",
-  "*": "Push + text",
+  sms: "Text message",
+  in_app: "In-app",
 };
 
-export function channelFrom(value: string): TemplateChannel {
-  return value === "push" || value === "sms" ? value : "*";
+export const channelPurposes: Record<Exclude<TemplateChannel, "*">, string> = {
+  push: "push notifications",
+  sms: "text messages",
+  in_app: "in-app messages",
+};
+
+export function channelShortLabel(channel: string): string {
+  return (channelShortLabels as Record<string, string>)[channel] ?? humanizeName(channel);
 }
 
-export function channelLabel(channel: TemplateChannel): string {
-  return channelBadges[channel];
+export function channelFrom(value: string): TemplateChannel {
+  return value === "push" || value === "sms" || value === "in_app" ? value : "*";
+}
+
+export function channelBadgeLabel(channel: TemplateChannel): string {
+  return channel === "*" ? "All channels" : channelShortLabels[channel];
 }
 
 export function previewChannelsFor(channel: TemplateChannel): PreviewChannel[] {
-  return channel === "*" ? ["push", "sms"] : [channel];
+  return channel === "*" ? ["push", "sms", "in_app"] : [channel];
 }

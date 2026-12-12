@@ -73,9 +73,8 @@
   transition-duration: 85ms;
 }
 
-@utility scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll) transparent;
+@utility duration-snap {
+  transition-duration: 120ms;
 }
 
 @layer base {
@@ -117,7 +116,6 @@
   --fill-subtle: rgb(255 255 255 / 4%);
   --fill: rgb(255 255 255 / 7%);
   --fill-strong: rgb(255 255 255 / 12%);
-  --scroll: rgb(255 255 255 / 28%);
   --overlay: rgb(0 0 0 / 60%);
   --destructive: #f2797a;
   --danger-surface: color-mix(in oklch, var(--destructive) 10%, transparent);

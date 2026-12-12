@@ -60,6 +60,28 @@ export function stringifyJson(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
+export function channelLabel(channel: string): string {
+  if (channel === "push") {
+    return "Push notifications";
+  }
+  if (channel === "sms") {
+    return "Text messages (SMS)";
+  }
+  if (channel === "in_app") {
+    return "In-app messages";
+  }
+  return humanizeName(channel);
+}
+
+export const channelOrder = ["push", "sms", "in_app"];
+
+export function groupByChannel<T>(items: readonly T[], channelOf: (item: T) => string): { channel: string; items: T[] }[] {
+  const known = [...channelOrder, ...[...new Set(items.map(channelOf))].filter((channel) => !channelOrder.includes(channel as (typeof channelOrder)[number])).sort()];
+  return known
+    .map((channel) => ({ channel, items: items.filter((item) => channelOf(item) === channel) }))
+    .filter((group) => group.items.length > 0);
+}
+
 export function humanizeName(name: string): string {
   const spaced = name.replaceAll("_", " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);

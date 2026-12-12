@@ -605,6 +605,9 @@ async function main() {
           await page.getByRole("button", { name: "Sign in" }).click();
           await page.getByRole("link", { name: /E2E/ }).click();
           await page.getByLabel("Subscriber external ID").fill("e2e-user");
+          await page.getByRole("button", { name: "Channels" }).click();
+          await waitUntil(() => page.getByRole("checkbox", { name: /^Push/ }).isEnabled(), 15000, "push channel never became enabled");
+          await page.getByRole("button", { name: "Message", exact: true }).click();
           await page.getByLabel("Headline (optional)").fill("UI E2E title");
           await page.getByLabel("Message", { exact: true }).fill("UI E2E body");
           await waitEnabled(page, "Review and send");
@@ -616,8 +619,8 @@ async function main() {
           await page.getByRole("link", { name: "See this send in Activity" }).click();
           await page.getByRole("heading", { name: "Activity" }).waitFor();
           await page.getByRole("button", { name: /e2e-user/ }).first().click();
-          await page.getByText("push", { exact: true }).waitFor();
-          await page.getByText("sent", { exact: true }).first().waitFor();
+          await page.locator("span", { hasText: /^Push$/ }).waitFor();
+          await page.getByText("Sent", { exact: true }).first().waitFor();
           await waitUntil(() => upstream.requests.length > 0, 15000, "fake expo upstream received no push");
           const sentRequest = upstream.requests[0];
           const sentBody = JSON.parse(sentRequest.body);

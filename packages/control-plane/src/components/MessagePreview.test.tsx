@@ -2,6 +2,7 @@
 // a template that sends on both channels switches between push and text previews
 // an empty message body renders a placeholder instead of an empty bubble
 // a text message never shows the picture link
+// an in-app template previews the notification feed
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +35,13 @@ describe("MessagePreview", () => {
   it("renders a placeholder when the message body is empty", () => {
     render(<MessagePreview message={message({ title: "", body: "" })} channel="sms" />);
     expect(screen.getByText("Your message text appears here.")).toBeTruthy();
+  });
+
+  it("previews the notification feed for an in-app template", () => {
+    render(<MessagePreview message={message()} channel="in_app" />);
+    expect(screen.getByText("Notifications")).toBeTruthy();
+    expect(screen.getByText("Order shipped")).toBeTruthy();
+    expect(screen.getByText("Your order is on the way.")).toBeTruthy();
   });
 
   it("keeps the picture link out of the text preview", () => {

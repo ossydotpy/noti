@@ -1,6 +1,6 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { CaretRight } from "@phosphor-icons/react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { CaretDown, CaretRight, Check } from "@phosphor-icons/react";
+import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 
@@ -152,6 +152,139 @@ export function WarningBanner({ children }: { children: ReactNode }) {
     <div className="rounded-md bg-warning-surface px-3 py-2 text-body text-warning ring-1 ring-warning-border">
       {children}
     </div>
+  );
+}
+
+export function useStageFlow<Id extends string>(stages: readonly { id: Id; complete: boolean }[], initialCommitted: readonly Id[] = []) {
+  const [openOverride, setOpenOverride] = useState<Id | null>(null);
+  const [committedIds, setCommittedIds] = useState<ReadonlySet<Id>>(() => new Set(initialCommitted));
+  const derived = stages.find((stage) => !stage.complete || !committedIds.has(stage.id))?.id ?? stages[stages.length - 1]?.id;
+  const openStage = openOverride ?? derived;
+  function toggleStage(id: Id) {
+    setOpenOverride(openStage === id ? null : id);
+  }
+  function commitStage(id: Id) {
+    setCommittedIds((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
+  }
+  function resetStages(ids: readonly Id[] = []) {
+    setOpenOverride(null);
+    setCommittedIds(new Set(ids));
+  }
+  return { openStage, toggleStage, commitStage, resetStages, committedIds };
+}
+
+export function Reveal({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+  return (
+    <div
+      id={id}
+      className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div
+          inert={!open}
+          className={`transition-[opacity,transform] ease-out motion-reduce:transition-none ${
+            open ? "translate-y-0 opacity-100 duration-200" : "translate-y-1 opacity-0 duration-snap"
+          }`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Disclosure({ title, summary, children }: { title: ReactNode; summary?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div className="rounded-md border border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((previous) => !previous)}
+        className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      >
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="text-body font-semibold text-muted-foreground">{title}</span>
+          {summary ? <span className="truncate text-caption text-faint">{summary}</span> : null}
+        </span>
+        <CaretDown size={14} className={`shrink-0 text-faint transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
+      </button>
+      <Reveal open={open} id={panelId}>
+        <div className="px-3 pb-3">{children}</div>
+      </Reveal>
+    </div>
+  );
+}
+
+export function Stage({
+  step,
+  title,
+  summary,
+  complete = false,
+  locked = false,
+  lockHint,
+  open,
+  onToggle,
+  onCommit,
+  children,
+}: {
+  step: number;
+  title: ReactNode;
+  summary?: ReactNode;
+  complete?: boolean;
+  locked?: boolean;
+  lockHint?: ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  onCommit?: () => void;
+  children: ReactNode;
+}) {
+  const bodyId = useId();
+  return (
+    <section
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          onCommit?.();
+        }
+      }}
+    >
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden
+          className={`grid size-5 shrink-0 place-items-center rounded-full text-caption font-semibold transition-colors duration-200 ease-out ${
+            complete ? "bg-foreground text-background" : "bg-fill text-muted-foreground ring-1 ring-line"
+          }`}
+        >
+          {complete ? (
+            <span className="animate-in fade-in zoom-in-95 duration-snap ease-out motion-reduce:animate-none">
+              <Check size={12} weight="bold" />
+            </span>
+          ) : (
+            step
+          )}
+        </span>
+        {locked ? (
+          <span className="text-body font-semibold text-faint">{title}</span>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={onToggle}
+            className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span className="text-body font-semibold text-foreground">{title}</span>
+            <CaretDown size={13} className={`text-faint transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
+          </button>
+        )}
+        <span className="ml-auto min-w-0 truncate text-caption text-faint">{locked ? lockHint : open ? null : summary}</span>
+      </div>
+      <Reveal open={open} id={bodyId}>
+        <div className="pt-3">{children}</div>
+      </Reveal>
+    </section>
   );
 }
 

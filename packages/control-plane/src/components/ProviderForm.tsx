@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { Provider, ProviderType, ProviderWrite } from "../api/client";
-import { Button, ErrorBanner, Field, MutedText, NumberInput, Select, TextInput } from "../components/ui";
-import { humanizeName, parseProviderConfigSchema, providerConfigFormValues, providerConfigPayload } from "../render";
+import { Button, ChoiceCard, ErrorBanner, Field, MutedText, NumberInput, Stage, TextInput, useStageFlow } from "../components/ui";
+import { channelLabel, groupByChannel, humanizeName, parseProviderConfigSchema, providerConfigFormValues, providerConfigPayload } from "../render";
 
 function secretRefValues(provider: Provider | null, type: ProviderType | undefined): Record<string, string> {
   const values: Record<string, string> = {};
@@ -10,6 +10,8 @@ function secretRefValues(provider: Provider | null, type: ProviderType | undefin
   }
   return values;
 }
+
+type StageId = "type" | "routing" | "config" | "secrets";
 
 export function ProviderForm({
   catalog,
@@ -34,11 +36,31 @@ export function ProviderForm({
   const [secretRefs, setSecretRefs] = useState<Record<string, string>>(() => secretRefValues(editing, selected));
   const [error, setError] = useState<string | null>(null);
 
+  const requiredTextKeys = schema.required.filter((key) => schema.properties[key]?.type !== "boolean");
+  const configFilled = requiredTextKeys.filter((key) => String(configValues[key] ?? "").trim() !== "").length;
+  const configComplete = configFilled === requiredTextKeys.length;
+  const secrets = selected?.required_secrets ?? [];
+  const secretsFilled = secrets.filter((logicalName) => (secretRefs[logicalName] ?? "").trim() !== "").length;
+  const routingComplete = editing !== null || name.trim() !== "";
+
+  const { openStage, toggleStage, commitStage, resetStages, committedIds } = useStageFlow<StageId>(
+    [
+      { id: "type", complete: true },
+      { id: "routing", complete: routingComplete },
+      { id: "config", complete: configComplete },
+      ...(secrets.length > 0 ? [{ id: "secrets" as StageId, complete: secretsFilled === secrets.length }] : []),
+    ],
+    editing !== null ? ["type"] : [],
+  );
+
+  const catalogByChannel = groupByChannel(catalog, (entry) => entry.channel).map((group) => ({ channel: group.channel, entries: group.items }));
+
   function selectType(nextType: string) {
     setType(nextType);
     const nextSelected = catalog.find((entry) => entry.type === nextType);
     setConfigValues(providerConfigFormValues(parseProviderConfigSchema(nextSelected?.config_schema), undefined));
     setSecretRefs(secretRefValues(null, nextSelected));
+    resetStages(committedIds.has("type") ? ["type"] : []);
     setError(null);
   }
 
@@ -65,79 +87,159 @@ export function ProviderForm({
     });
   }
 
+  const textProperties = Object.entries(schema.properties).filter(([, property]) => property.type !== "boolean");
+  const booleanProperties = Object.entries(schema.properties).filter(([, property]) => property.type === "boolean");
+
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+    <form onSubmit={handleSubmit} className="mt-4 space-y-5">
       <ErrorBanner message={error} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Delivery service">
-          <Select value={type} disabled={editing !== null} onChange={(event) => selectType(event.target.value)}>
-            {catalog.map((entry) => (
-              <option key={entry.type} value={entry.type}>
-                {humanizeName(entry.type)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Name within this project">
-          <TextInput value={name} disabled={editing !== null} onChange={(event) => setName(event.target.value)} required className="font-mono" placeholder="production" />
-        </Field>
-        <Field label="Priority (lower is tried first)">
-          <NumberInput value={priority} min={0} onChange={(event) => setPriority(event.target.value)} />
-        </Field>
-        <label className="flex items-end gap-2 rounded-md pb-2 has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(event) => setIsActive(event.target.checked)}
-            className="size-4 rounded border-line-strong bg-field accent-foreground"
-          />
-          <span className="text-body text-muted-foreground">Use this delivery service</span>
-        </label>
-      </div>
-      {Object.keys(schema.properties).length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {Object.entries(schema.properties).map(([key, property]) =>
-            property.type === "boolean" ? (
-              <label key={key} className="flex items-end gap-2 rounded-md pb-2 has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus">
-                <input
-                  type="checkbox"
-                  checked={configValues[key] === true}
-                  onChange={(event) => setConfigValues({ ...configValues, [key]: event.target.checked })}
-                  className="size-4 rounded border-line-strong bg-field accent-foreground"
-                />
-                <span className="text-body text-muted-foreground">{humanizeName(key)}</span>
-              </label>
-            ) : (
-              <Field key={key} label={humanizeName(key)}>
-                <TextInput
-                  value={typeof configValues[key] === "string" ? configValues[key] : ""}
-                  onChange={(event) => setConfigValues({ ...configValues, [key]: event.target.value })}
-                  required={schema.required.includes(key)}
-                />
-              </Field>
-            ),
-          )}
-        </div>
-      ) : null}
-      {(selected?.required_secrets ?? []).length > 0 ? (
-        <div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(selected?.required_secrets ?? []).map((logicalName) => (
-              <Field key={logicalName} label={`${humanizeName(logicalName)} environment variable`}>
-                <TextInput
-                  value={secretRefs[logicalName] ?? ""}
-                  onChange={(event) => setSecretRefs({ ...secretRefs, [logicalName]: event.target.value })}
-                  required
-                  className="font-mono"
-                  placeholder={logicalName.toUpperCase()}
-                />
-              </Field>
+      <Stage
+        step={1}
+        title="Delivery service"
+        summary={selected ? `${humanizeName(selected.type)} · ${channelLabel(selected.channel)}` : undefined}
+        complete={committedIds.has("type")}
+        open={openStage === "type"}
+        onToggle={() => toggleStage("type")}
+        onCommit={() => commitStage("type")}
+      >
+        {editing ? (
+          <p className="text-body text-muted-foreground">
+            {humanizeName(type)} · {channelLabel(selected?.channel ?? "")}. The service type cannot change after creation.
+          </p>
+        ) : (
+          <div role="radiogroup" aria-label="Delivery service" className="space-y-4">
+            {catalogByChannel.map(({ channel, entries }) => (
+              <section key={channel} className="space-y-2">
+                <h3 className="text-body font-semibold text-muted-foreground">{channelLabel(channel)}</h3>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {entries.map((entry) => (
+                    <ChoiceCard
+                      key={entry.type}
+                      checked={type === entry.type}
+                      label={humanizeName(entry.type)}
+                      control={
+                        <input
+                          type="radio"
+                          name="provider-type"
+                          value={entry.type}
+                          checked={type === entry.type}
+                          onChange={() => selectType(entry.type)}
+                          className="mt-0.5 size-3.5 shrink-0 accent-foreground"
+                        />
+                      }
+                    />
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
-          <MutedText className="mt-2 text-caption text-faint">The server reads these values from its own environment. Only the variable names are saved.</MutedText>
+        )}
+      </Stage>
+      <Stage
+        step={2}
+        title="Name and routing"
+        summary={name.trim() ? `${name.trim()} · priority ${priority || "0"}` : undefined}
+        complete={routingComplete}
+        open={openStage === "routing"}
+        onToggle={() => toggleStage("routing")}
+        onCommit={() => commitStage("routing")}
+      >
+        <div className="space-y-3">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name within this project" hint={editing ? "The name stays fixed after creation." : undefined}>
+              <TextInput value={name} disabled={editing !== null} onChange={(event) => setName(event.target.value)} required className="font-mono" placeholder="production" />
+            </Field>
+            <Field label="Priority (lower is tried first)">
+              <NumberInput value={priority} min={0} onChange={(event) => setPriority(event.target.value)} />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 rounded-md text-body text-muted-foreground has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(event) => setIsActive(event.target.checked)}
+              className="size-4 rounded border-line-strong bg-field accent-foreground"
+            />
+            Use this delivery service
+          </label>
         </div>
+      </Stage>
+      <Stage
+        step={3}
+        title="Configuration"
+        summary={requiredTextKeys.length > 0 ? `${configFilled}/${requiredTextKeys.length} required set` : undefined}
+        complete={configComplete}
+        locked={!routingComplete}
+        lockHint="Name the service first"
+        open={openStage === "config"}
+        onToggle={() => toggleStage("config")}
+        onCommit={() => commitStage("config")}
+      >
+        {Object.keys(schema.properties).length === 0 ? (
+          <MutedText>This service needs no extra settings.</MutedText>
+        ) : (
+          <div className="space-y-3">
+            {textProperties.length > 0 ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {textProperties.map(([key]) => (
+                  <Field key={key} label={humanizeName(key)}>
+                    <TextInput
+                      value={typeof configValues[key] === "string" ? configValues[key] : ""}
+                      onChange={(event) => setConfigValues({ ...configValues, [key]: event.target.value })}
+                      required={schema.required.includes(key)}
+                    />
+                  </Field>
+                ))}
+              </div>
+            ) : null}
+            {booleanProperties.length > 0 ? (
+              <div className="space-y-2">
+                {booleanProperties.map(([key]) => (
+                  <label key={key} className="flex items-center gap-2 rounded-md text-body text-muted-foreground has-focus-visible:outline-none has-focus-visible:ring-2 has-focus-visible:ring-focus">
+                    <input
+                      type="checkbox"
+                      checked={configValues[key] === true}
+                      onChange={(event) => setConfigValues({ ...configValues, [key]: event.target.checked })}
+                      className="size-4 rounded border-line-strong bg-field accent-foreground"
+                    />
+                    {humanizeName(key)}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </Stage>
+      {secrets.length > 0 ? (
+        <Stage
+          step={4}
+          title="Secrets"
+          summary={`${secretsFilled}/${secrets.length} set`}
+          complete={secretsFilled === secrets.length}
+          locked={!configComplete}
+          lockHint="Fill the required settings first"
+          open={openStage === "secrets"}
+          onToggle={() => toggleStage("secrets")}
+        >
+          <div className="space-y-3">
+            <MutedText className="text-caption text-faint">The server reads these values from its own environment. Only the variable names are saved.</MutedText>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {secrets.map((logicalName) => (
+                <Field key={logicalName} label={`${humanizeName(logicalName)} environment variable`}>
+                  <TextInput
+                    value={secretRefs[logicalName] ?? ""}
+                    onChange={(event) => setSecretRefs({ ...secretRefs, [logicalName]: event.target.value })}
+                    required
+                    className="font-mono"
+                    placeholder={logicalName.toUpperCase()}
+                  />
+                </Field>
+              ))}
+            </div>
+          </div>
+        </Stage>
       ) : null}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2 border-t border-line pt-4">
         <Button type="submit" variant="primary" disabled={submitting || catalog.length === 0}>
           {submitting ? "Saving..." : editing ? "Save changes" : "Add delivery service"}
         </Button>
