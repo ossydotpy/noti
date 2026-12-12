@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"github.com/ossydotpy/noti/server/internal/lifecycle"
 	"io"
 	"net/http"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"unicode"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/ossydotpy/noti/server/internal/lifecycle"
 )
 
 //go:embed schemas/arkesel.json
