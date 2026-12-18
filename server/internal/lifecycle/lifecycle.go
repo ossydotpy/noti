@@ -175,46 +175,6 @@ func APIKeyStateFor(revokedAt *time.Time, expiresAt *time.Time, now time.Time) A
 	return APIKeyLive
 }
 
-type RefreshTokenState string
-
-const (
-	RefreshTokenActive  RefreshTokenState = "active"
-	RefreshTokenRevoked RefreshTokenState = "revoked"
-	RefreshTokenExpired RefreshTokenState = "expired"
-)
-
-func RefreshTokenStateFor(revokedAt *time.Time, expiresAt *time.Time, now time.Time) RefreshTokenState {
-	if revokedAt != nil {
-		return RefreshTokenRevoked
-	}
-	if expiresAt != nil && !expiresAt.After(now) {
-		return RefreshTokenExpired
-	}
-	return RefreshTokenActive
-}
-
 func SubscriberAccessAllowed(isActive bool) bool {
 	return isActive
-}
-
-type InAppState string
-
-const (
-	InAppUnread   InAppState = "unread"
-	InAppRead     InAppState = "read"
-	InAppExpired  InAppState = "expired"
-	InAppArchived InAppState = "archived"
-)
-
-func InAppStateAt(seenAt *time.Time, readAt *time.Time, archivedAt *time.Time, expiresAt *time.Time, now time.Time) InAppState {
-	if archivedAt != nil {
-		return InAppArchived
-	}
-	if expiresAt != nil && !expiresAt.After(now) {
-		return InAppExpired
-	}
-	if readAt != nil {
-		return InAppRead
-	}
-	return InAppUnread
 }

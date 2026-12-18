@@ -15,10 +15,6 @@
 // a broadcast is marked completed after a full batch instead of the final short batch
 // a broadcast is never marked completed when the audience size is an exact multiple of the batch size
 // a non-terminal broadcast is reported terminal
-// an archived in-app notification is reported live
-// an expired in-app notification is reported live
-// a read in-app notification is reported unread
-// an unseen in-app notification is reported read
 // an idempotency key reused with a different request hash is replayed instead of rejected
 // an idempotency key reused with the same request hash executes again instead of replaying
 // an expired idempotency claim blocks reuse of its key
@@ -27,8 +23,6 @@
 // an expired api key is reported live
 // a revoked api key is reported live
 // a revoked and expired api key is reported expired
-// an expired refresh token is reported active
-// a revoked refresh token is reported active
 // an inactive subscriber's access token verifies
 // an active subscriber is denied access
 package lifecycle
@@ -170,36 +164,6 @@ func TestBroadcastTransitions(t *testing.T) {
 	}
 }
 
-func TestInAppStateAt(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	past := now.Add(-time.Hour)
-	future := now.Add(time.Hour)
-	cases := []struct {
-		name       string
-		seenAt     *time.Time
-		readAt     *time.Time
-		archivedAt *time.Time
-		expiresAt  *time.Time
-		want       InAppState
-	}{
-		{"unseen is unread", nil, nil, nil, nil, InAppUnread},
-		{"seen without read is unread", &past, nil, nil, nil, InAppUnread},
-		{"read is read", &past, &past, nil, nil, InAppRead},
-		{"expired unread is expired", nil, nil, nil, &past, InAppExpired},
-		{"expired read is expired", &past, &past, nil, &past, InAppExpired},
-		{"archived beats expired and read", &past, &past, &past, &past, InAppArchived},
-		{"future expiry is not expired", nil, nil, nil, &future, InAppUnread},
-		{"expiry exactly now is expired", nil, nil, nil, &now, InAppExpired},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := InAppStateAt(tc.seenAt, tc.readAt, tc.archivedAt, tc.expiresAt, now); got != tc.want {
-				t.Fatalf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestIdempotencyClaimStateFor(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	past := now.Add(-time.Hour)
@@ -255,31 +219,6 @@ func TestAPIKeyStateFor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := APIKeyStateFor(tc.revokedAt, tc.expiresAt, now); got != tc.want {
-				t.Fatalf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestRefreshTokenStateFor(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	past := now.Add(-time.Hour)
-	future := now.Add(time.Hour)
-	cases := []struct {
-		name      string
-		revokedAt *time.Time
-		expiresAt *time.Time
-		want      RefreshTokenState
-	}{
-		{"future expiry is active", nil, &future, RefreshTokenActive},
-		{"past expiry is expired", nil, &past, RefreshTokenExpired},
-		{"expiry exactly now is expired", nil, &now, RefreshTokenExpired},
-		{"revoked is revoked", &past, &future, RefreshTokenRevoked},
-		{"revoked beats expired", &past, &past, RefreshTokenRevoked},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := RefreshTokenStateFor(tc.revokedAt, tc.expiresAt, now); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
