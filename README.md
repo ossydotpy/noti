@@ -70,6 +70,31 @@ For push and SMS, add a provider to `noti.yaml` and run `noti apply`. See the [r
 
 Open `/admin` to manage projects, providers, templates, topics, keys, sends, activity, and health. Create the first admin key with `noti admin create --name laptop --scope full`.
 
+![The Activity tab: every message a project sent, with its channels and result](./docs/images/control-plane/activity.png)
+
+| Send a message | Edit a template |
+| --- | --- |
+| ![Send tab with the live phone preview](./docs/images/control-plane/send.png) | ![A template with variables and default values](./docs/images/control-plane/template-edit.png) |
+
+<details>
+<summary>More screens</summary>
+
+| Projects | Delivery services |
+| --- | --- |
+| ![Projects list](./docs/images/control-plane/projects.png) | ![Push and SMS providers for a project](./docs/images/control-plane/providers.png) |
+
+| Messages | Topics |
+| --- | --- |
+| ![Saved message templates](./docs/images/control-plane/templates.png) | ![Topics people can subscribe to](./docs/images/control-plane/topics.png) |
+
+| Sending keys | System status |
+| --- | --- |
+| ![Sending keys for a project](./docs/images/control-plane/sending-keys.png) | ![Instance health and setup checks](./docs/images/control-plane/system-status.png) |
+
+</details>
+
+The screenshots use demo data.
+
 `noti doctor` checks the configuration, the database, migrations, and provider secrets.
 
 ## Documentation
