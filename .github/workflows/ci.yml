@@ -68,6 +68,11 @@ jobs:
       - name: Vet
         working-directory: server
         run: go vet ./...
+      - name: Vulnerability check
+        working-directory: server
+        env:
+          GOFLAGS: ""
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Test all packages
         working-directory: server
         env:
